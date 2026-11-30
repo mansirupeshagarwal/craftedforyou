@@ -1,0 +1,65 @@
+"use client";
+
+import Image from "next/image";
+import { useState } from "react";
+import { footerColumns } from "@/lib/content";
+import { ArrowUpRight, HeartIcon } from "./Icons";
+
+export default function Footer() {
+  const [subscribed, setSubscribed] = useState(false);
+
+  return (
+    <footer id="footer" className="ft">
+      <div className="ft__main page-width">
+        <div className="ft__brand">
+          <Image src="/images/logo.png" alt="Crafted for You" width={564} height={403} className="ft__logo" />
+          <p className="ft__blurb">
+            Science-led skincare, designed for Indian skin. Understand your skin before you buy.
+          </p>
+          <a href="#" className="ft__handle">
+            @CraftedForYou
+          </a>
+        </div>
+
+        {footerColumns.map((col) => (
+          <div key={col.title} className="ft__col">
+            <h2 className="ft__col-h">{col.title}</h2>
+            <ul>
+              {col.links.map((l) => (
+                <li key={l}>
+                  <a href={l === "FAQ" ? "/#faq" : "#"}>{l}</a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+
+        <div className="ft__nl">
+          <h2 className="ft__nl-h">
+            Skin tips, early drops &amp; <em>zero</em> spam.
+          </h2>
+          {subscribed ? (
+            <p className="ft__thanks">Thanks for subscribing.</p>
+          ) : (
+            <form
+              className="ft__form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                setSubscribed(true);
+              }}
+            >
+              <input type="email" required placeholder="Email" aria-label="Email" />
+              <button type="submit" aria-label="Subscribe">
+                <ArrowUpRight />
+              </button>
+            </form>
+          )}
+        </div>
+      </div>
+
+      <div className="ft__bar page-width">
+        © 2026 Crafted for You. All rights reserved. <span aria-hidden>|</span> Made with <HeartIcon /> by FarziEngineer
+      </div>
+    </footer>
+  );
+}
