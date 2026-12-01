@@ -412,6 +412,7 @@ export class SnackyEngine {
   private crash() {
     if (this.phase !== "playing") return;
     this.phase = "crashing";
+    this.notifyUndo();
     this.crashT = 0;
     this.crashes++;
     this.shake = 0.5;
@@ -432,8 +433,9 @@ export class SnackyEngine {
     fn(this.undoStack.length);
   }
 
+  /** Reports 0 whenever the level is not in play, so the failed screen never offers undo. */
   private notifyUndo() {
-    this.undoListener?.(this.undoStack.length);
+    this.undoListener?.(this.phase === "playing" ? this.undoStack.length : 0);
   }
 
   private pushUndo() {
@@ -457,9 +459,9 @@ export class SnackyEngine {
     this.notifyUndo();
   }
 
-  /** Can undo right now: on the field or on the failed screen, with a swipe to take back. Works mid-slide too. */
+  /** Can undo right now: on the field with a swipe to take back. Works mid-slide too. Never on the failed screen. */
   get canUndo() {
-    return (this.phase === "playing" || this.phase === "crashed") && this.undoStack.length > 0;
+    return this.phase === "playing" && this.undoStack.length > 0;
   }
 
   /**

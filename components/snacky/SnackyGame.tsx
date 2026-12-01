@@ -221,7 +221,7 @@ export default function SnackyGame() {
       const tag = (ev.target as HTMLElement | null)?.tagName;
       const isPause = ev.key === "p" || ev.key === "P" || ev.key === "Escape";
 
-      if ((v === "playing" || v === "crashed") && (ev.key === "u" || ev.key === "U") && !ev.repeat) {
+      if (v === "playing" && (ev.key === "u" || ev.key === "U") && !ev.repeat) {
         ev.preventDefault();
         e.undo();
         return;
@@ -444,9 +444,6 @@ export default function SnackyGame() {
             </p>
             <button className="sd-btn sd-btn--main" onClick={retry} autoFocus>
               {summary.stuck ? "Restart level" : "Try again"}
-            </button>
-            <button className="sd-btn" onClick={undo} disabled={undoLeft <= 0}>
-              ↩︎ Undo last swipe
             </button>
             <button className="sd-btn" onClick={snipTail} disabled={progress.coins < SNIP_COST}>
               ✂️ Snip the tail · {SNIP_COST} 🪙
