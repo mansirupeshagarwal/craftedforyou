@@ -17,7 +17,7 @@ export default function Assurance() {
 
         <div className="promise__copy">
           <p className="promise__eyebrow">
-            <span aria-hidden /> Expert care. Real results
+            <span aria-hidden /> Less hype. More skin science.
           </p>
           <h2 id="assured-heading" className="promise__heading">
             Dermatologically

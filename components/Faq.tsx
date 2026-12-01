@@ -15,7 +15,7 @@ export default function Faq() {
         <h2 id="faq-heading" className="faq__heading">
           We&apos;re <em>answerable!</em>
         </h2>
-        <p className="faq__sub">We create safe products that really work</p>
+        <p className="faq__sub">Your skin is unique. Your skincare should be too.</p>
 
         <div className="faq__cols">
           {columns.map((col, c) => (

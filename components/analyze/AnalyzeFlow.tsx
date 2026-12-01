@@ -164,7 +164,7 @@ export default function AnalyzeFlow() {
           </ul>
           <div className="az__actions">
             <button className="btn btn--primary" onClick={openCamera}>
-              Start my skin scan
+              Scan my skin
             </button>
             <button className="az__link" onClick={() => fileRef.current?.click()}>
               or upload a selfie

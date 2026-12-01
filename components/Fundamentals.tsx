@@ -12,7 +12,7 @@ export default function Fundamentals() {
     <section id="fundamentals" className="fund" aria-labelledby="fund-heading">
       <div className="fund__grid page-width">
         <div className="fund__intro">
-          <p className="eyebrow">For everyone</p>
+          <p className="eyebrow">Stop buying skincare blindly.</p>
           <h2 id="fund-heading" className="fund__heading">
             Skincare <em>Fundamentals</em>
           </h2>

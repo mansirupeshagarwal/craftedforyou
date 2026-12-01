@@ -40,7 +40,7 @@ export default function Header() {
           </button>
           <Link href="/analyze" className="ai-cta">
             <SparkleIcon />
-            <span>Scan my skin</span>
+            <span>Free skin scan</span>
           </Link>
           <a href="#" className="header__icon header__account" aria-label="Account">
             <UserIcon />
@@ -69,7 +69,7 @@ export default function Header() {
           ))}
           <Link href="/analyze" className="ai-cta drawer__cta" onClick={() => setMenuOpen(false)}>
             <SparkleIcon />
-            <span>Scan my skin</span>
+            <span>Free skin scan</span>
           </Link>
         </nav>
       )}

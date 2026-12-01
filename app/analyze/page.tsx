@@ -5,7 +5,7 @@ import Header from "@/components/Header";
 import "./analyze.css";
 
 export const metadata: Metadata = {
-  title: "Analyze My Skin – Crafted for You",
+  title: "Get my free skin scan – Crafted for You",
   description: "Take one selfie and get a routine matched to your main skin concern.",
 };
 

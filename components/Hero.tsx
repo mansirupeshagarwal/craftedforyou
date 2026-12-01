@@ -7,7 +7,7 @@ const poster = "/images/hero.jpg";
 
 export default function Hero() {
   return (
-    <section className="hero" aria-label="Your skin, decoded">
+    <section className="hero" aria-label="Good skin starts with knowing yours">
       <video
         className="hero__video hero__video--desktop"
         src={video}
@@ -30,17 +30,16 @@ export default function Hero() {
 
       <div className="hero__content page-width">
         <div className="hero__text">
+          <p className="eyebrow">Skincare, but smarter.</p>
           <h1 className="hero__heading">
-            Your skin,
-            <br />
-            <span className="hero__accent">decoded.</span>
+            Good skin starts with knowing <span className="hero__accent">yours.</span>
           </h1>
-          <p className="hero__sub">One selfie. A real read on your skin. A routine built for you, not the internet.</p>
+          <p className="hero__sub">Scan your skin. Understand what it needs. Get a routine made for you.</p>
           <Link href="/analyze" className="btn btn--primary">
             <ScanIcon />
-            Scan my skin
+            Get my free skin scan →
           </Link>
-          <p className="hero__note">One selfie and your phone number. That&apos;s it.</p>
+          <p className="hero__note">No guesswork. Just personalised skincare.</p>
         </div>
 
         <ul className="hero__stats">

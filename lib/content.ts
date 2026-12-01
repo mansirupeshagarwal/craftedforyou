@@ -1,21 +1,21 @@
 export const navLinks = [
-  { label: "Shop all", href: "/#concerns" },
-  { label: "Shop by concern", href: "/#concerns" },
+  { label: "Shop skincare", href: "/#concerns" },
+  { label: "Shop by skin concern", href: "/#concerns" },
   { label: "Skin 101", href: "/#fundamentals" },
   { label: "Contact us", href: "#footer" },
 ];
 
 export const heroStats = [
-  { value: "20+", label: ["Skincare", "formulas"] },
-  { value: "94%", label: ["Accuracy", "results"] },
-  { value: "100%", label: ["Derm", "developed"] },
+  { value: "AI-powered", label: ["Skin", "analysis"] },
+  { value: "Personalised", label: ["Just for", "your skin"] },
+  { value: "Trackable", label: ["Real skin", "progress"] },
 ];
 
 export const steps = [
-  { src: "/images/step-01.png", alt: "01 Scan your skin: pores, radiance and texture" },
-  { src: "/images/step-02.png", alt: "02 Tell us about your day: sun, sleep and digestion" },
-  { src: "/images/step-03.png", alt: "03 Get your routine: AM and PM routine" },
-  { src: "/images/step-04.png", alt: "04 Check in at 6 weeks: no improvement, full refund" },
+  { num: "01", title: "Meet your skin.", text: "Take a selfie. Our AI analyses your skin concerns." },
+  { num: "02", title: "Tell us about you.", text: "Your lifestyle, skin goals and everyday habits matter." },
+  { num: "03", title: "Get your routine.", text: "Discover what your skin needs, and what it doesn't." },
+  { num: "04", title: "See your progress.", text: "Scan again. Track changes. Let your routine evolve with you." },
 ];
 
 export const fundamentals = [
