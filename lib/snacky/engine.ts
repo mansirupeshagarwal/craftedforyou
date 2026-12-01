@@ -29,6 +29,18 @@ interface FruitColor {
   dark: string;
 }
 
+/** Everything an undo puts back: the train, the fruit on the field, the counters, and the crash count. */
+interface UndoSnap {
+  s: State;
+  prevPath: number[];
+  eaten: number;
+  delivered: number;
+  crashes: number;
+  appear: number[];
+  fruitIdx: number[];
+  fruitColor: number[];
+}
+
 interface Particle {
   x: number;
   y: number;
@@ -115,6 +127,9 @@ export class SnackyEngine {
   /** Crates and fruit already paid out to the player. */
   private paidCrates = 0;
   private paidEaten = 0;
+  /** Snapshots taken at rest, one per swipe. Undo pops the latest. Cleared when undo would be an exploit. */
+  private undoStack: UndoSnap[] = [];
+  private undoListener: ((n: number) => void) | null = null;
   private crashes = 0;
   private t = 0;
   private crashT = 0;
@@ -231,6 +246,7 @@ export class SnackyEngine {
   steer(d: number) {
     if (this.phase !== "playing") return;
     if (!this.sliding) {
+      if (stepOnce(this.L, this.s, d) !== "wall") this.pushUndo(); // a swipe straight into a wall changes nothing, so it is not undoable
       this.dir = d;
       this.sliding = true;
       this.stopping = false;
@@ -264,6 +280,7 @@ export class SnackyEngine {
     this.delivered = 0;
     this.paidCrates = 0;
     this.paidEaten = 0;
+    this.undoStack = [];
     this.particles = [];
     this.leaving = [];
     this.appear = this.L.stationCell.map(() => 9);
@@ -290,8 +307,8 @@ export class SnackyEngine {
       delivered: this.delivered,
       crashes: this.crashes,
       stuck: this.stuck,
-      newCrates: Math.floor(this.delivered / CRATE_CAP) - this.paidCrates,
-      newEaten: Math.min(this.eaten, this.total) - this.paidEaten,
+      newCrates: Math.max(0, Math.floor(this.delivered / CRATE_CAP) - this.paidCrates),
+      newEaten: Math.max(0, Math.min(this.eaten, this.total) - this.paidEaten),
       stars: this.crashes === 0 ? 3 : this.crashes <= 2 ? 2 : 1,
     };
   }
@@ -309,6 +326,7 @@ export class SnackyEngine {
   /** Called after the train stops. A queued swipe starts the next slide right away. */
   private afterStop() {
     if (this.queued >= 0) {
+      if (stepOnce(this.L, this.s, this.queued) !== "wall") this.pushUndo();
       this.dir = this.queued;
       this.queued = -1;
       this.sliding = true;
@@ -405,6 +423,74 @@ export class SnackyEngine {
     this.paidEaten = Math.min(this.eaten, this.total);
   }
 
+  /** Tell the UI how many undos are left. Called on every change. */
+  setUndoListener(fn: (n: number) => void) {
+    this.undoListener = fn;
+    fn(this.undoStack.length);
+  }
+
+  private notifyUndo() {
+    this.undoListener?.(this.undoStack.length);
+  }
+
+  private pushUndo() {
+    const L = this.L;
+    this.undoStack.push({
+      s: this.s,
+      prevPath: this.prevPath,
+      eaten: this.eaten,
+      delivered: this.delivered,
+      crashes: this.crashes,
+      appear: [...this.appear],
+      fruitIdx: [...L.fruitIdx],
+      fruitColor: [...L.fruitColor],
+    });
+    if (this.undoStack.length > 300) this.undoStack.shift();
+    this.notifyUndo();
+  }
+
+  private clearUndo() {
+    this.undoStack = [];
+    this.notifyUndo();
+  }
+
+  /** Can undo right now: the train is at rest on the field or on the failed screen, and there is a swipe to take back. */
+  get canUndo() {
+    return (this.phase === "playing" || this.phase === "crashed") && !this.sliding && this.undoStack.length > 0;
+  }
+
+  /**
+   * Undo the last swipe. Puts back the train, its fruit, the crates and the crash count from before it.
+   * Coins are never refunded: coins paid for a crate stay paid, so a crate is only ever paid once.
+   */
+  undo(): boolean {
+    if (!this.canUndo) return false;
+    const u = this.undoStack.pop()!;
+    this.s = u.s;
+    this.prevPath = u.prevPath;
+    this.eaten = u.eaten;
+    this.delivered = u.delivered;
+    this.crashes = u.crashes;
+    this.appear = u.appear;
+    this.L.fruitIdx.set(u.fruitIdx);
+    this.L.fruitColor.splice(0, this.L.fruitColor.length, ...u.fruitColor);
+    this.particles = [];
+    this.leaving = [];
+    this.crateShake.clear();
+    this.queued = -1;
+    this.stuck = false;
+    this.stopping = false;
+    this.moveEase = false;
+    this.moveDur = this.interval();
+    this.acc = 0;
+    this.shake = 0;
+    this.phase = "playing";
+    this.tone(440, 0.08, "triangle", 0.05, 330);
+    this.notifyUndo();
+    this.emit();
+    return true;
+  }
+
   /** True when the level failed and a tail snip can pick it back up. */
   get canSnip() {
     return this.phase === "crashed";
@@ -416,6 +502,7 @@ export class SnackyEngine {
    */
   snipTail() {
     if (this.phase !== "crashed") return false;
+    this.clearUndo();
     const L = this.L;
     let st = this.s;
     let moved = true;
@@ -834,6 +921,7 @@ export class SnackyEngine {
     this.L.board[cell] = 0;
     this.L.wall[cell] = 0;
     computeDots(this.L);
+    this.clearUndo();
     this.burst(cell, ["#c98a45", "#ffd23a", "#fff"], 14);
     this.tone(330, 0.1, "square", 0.05, 660);
     return true;
@@ -875,6 +963,7 @@ export class SnackyEngine {
       fruitIdx[cells[j]] = i;
       fruitColor[i] = colors[j];
     });
+    this.clearUndo();
     return true;
   }
 

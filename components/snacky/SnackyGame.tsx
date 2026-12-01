@@ -96,6 +96,7 @@ export default function SnackyGame() {
   const [summary, setSummary] = useState<Summary>(EMPTY_SUMMARY);
   const [progress, setProgress] = useState<Progress>(EMPTY);
   const [muted, setMuted] = useState(false);
+  const [undoLeft, setUndoLeft] = useState(0);
 
   const setView = useCallback((v: View) => {
     viewRef.current = v;
@@ -148,6 +149,7 @@ export default function SnackyGame() {
       setView(phase);
     });
     engineRef.current = engine;
+    engine.setUndoListener(setUndoLeft);
 
     // Measure the canvas itself: on iPhone it is inset below the notch and above the home bar.
     // Read the notch height from CSS so the HUD clears it on iPhone.
@@ -219,6 +221,11 @@ export default function SnackyGame() {
       const tag = (ev.target as HTMLElement | null)?.tagName;
       const isPause = ev.key === "p" || ev.key === "P" || ev.key === "Escape";
 
+      if ((v === "playing" || v === "crashed") && (ev.key === "u" || ev.key === "U") && !ev.repeat) {
+        ev.preventDefault();
+        e.undo();
+        return;
+      }
       if (v === "playing") {
         if (isPause) {
           e.pause();
@@ -259,6 +266,10 @@ export default function SnackyGame() {
   useEffect(() => {
     engineRef.current?.setCoins(progress.coins);
   }, [progress.coins]);
+
+  const undo = () => {
+    engineRef.current?.undo();
+  };
 
   const snipTail = () => {
     const p = progressRef.current;
@@ -349,6 +360,9 @@ export default function SnackyGame() {
             <button className="sd-icon sd-boost" onClick={useShuffle} disabled={progress.shuffles <= 0} aria-label="Shuffle">
               🔀 {progress.shuffles}
             </button>
+            <button className="sd-icon sd-boost" onClick={undo} disabled={undoLeft <= 0} aria-label="Undo last swipe">
+              ↩︎ Undo
+            </button>
           </div>
         )}
 
@@ -430,6 +444,9 @@ export default function SnackyGame() {
             </p>
             <button className="sd-btn sd-btn--main" onClick={retry} autoFocus>
               {summary.stuck ? "Restart level" : "Try again"}
+            </button>
+            <button className="sd-btn" onClick={undo} disabled={undoLeft <= 0}>
+              ↩︎ Undo last swipe
             </button>
             <button className="sd-btn" onClick={snipTail} disabled={progress.coins < SNIP_COST}>
               ✂️ Snip the tail · {SNIP_COST} 🪙
