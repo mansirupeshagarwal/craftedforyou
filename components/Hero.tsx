@@ -1,58 +1,53 @@
 import Link from "next/link";
-import { heroStats } from "@/lib/content";
-import { ScanIcon } from "./Icons";
+import { heroSteps } from "@/lib/content";
+import { ChartIcon, ScanIcon, SparkleIcon } from "./Icons";
 
 const video = "/images/hero.mp4";
 const poster = "/images/hero.jpg";
+const stepIcons = [ScanIcon, SparkleIcon, ChartIcon];
 
 export default function Hero() {
   return (
-    <section className="hero" aria-label="Good skin starts with knowing yours">
-      <video
-        className="hero__video hero__video--desktop"
-        src={video}
-        poster={poster}
-        autoPlay
-        muted
-        loop
-        playsInline
-      />
-      <video
-        className="hero__video hero__video--mobile"
-        src={video}
-        poster={poster}
-        autoPlay
-        muted
-        loop
-        playsInline
-      />
-      <div className="hero__fade" />
+    <section className="hero" aria-label="Good skin is personal">
+      <div className="hero__inner">
+        <div className="hero__stage">
+          <video
+            className="hero__video"
+            src={video}
+            poster={poster}
+            autoPlay
+            muted
+            loop
+            playsInline
+          />
+        </div>
 
-      <div className="hero__content page-width">
         <div className="hero__text">
-          <p className="eyebrow">Skincare, but smarter.</p>
           <h1 className="hero__heading">
-            Good skin starts with knowing <span className="hero__accent">yours.</span>
+            Good skin is <span className="hero__accent">personal.</span>
           </h1>
-          <p className="hero__sub">Scan your skin. Understand what it needs. Get a routine made for you.</p>
+          <p className="hero__sub">Scan your skin. Get AI insights. Find a routine that’s yours.</p>
           <Link href="/analyze" className="btn btn--primary">
             <ScanIcon />
             Get my free skin scan →
           </Link>
-          <p className="hero__note">No guesswork. Just personalised skincare.</p>
         </div>
 
-        <ul className="hero__stats">
-          {heroStats.map((s) => (
-            <li key={s.value} className="hero__stat">
-              <strong>{s.value}</strong>
-              <span>
-                {s.label[0]}
-                <br />
-                {s.label[1]}
-              </span>
-            </li>
-          ))}
+        <ul className="hero__steps">
+          {heroSteps.map((s, i) => {
+            const Icon = stepIcons[i];
+            return (
+              <li key={s.title} className="hero__step">
+                <span className="hero__step-icon">
+                  <Icon size={22} />
+                </span>
+                <span className="hero__step-body">
+                  <strong>{s.title}</strong>
+                  <span>{s.text}</span>
+                </span>
+              </li>
+            );
+          })}
         </ul>
       </div>
     </section>

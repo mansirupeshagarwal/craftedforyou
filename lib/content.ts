@@ -5,17 +5,16 @@ export const navLinks = [
   { label: "Contact us", href: "#footer" },
 ];
 
-export const heroStats = [
-  { value: "AI-powered", label: ["Skin", "analysis"] },
-  { value: "Personalised", label: ["Just for", "your skin"] },
-  { value: "Trackable", label: ["Real skin", "progress"] },
+export const heroSteps = [
+  { title: "Scan", text: "Know your skin." },
+  { title: "Personalise", text: "Get your routine." },
+  { title: "Track", text: "See real progress." },
 ];
 
-export const steps = [
-  { num: "01", title: "Meet your skin.", text: "Take a selfie. Our AI analyses your skin concerns." },
-  { num: "02", title: "Tell us about you.", text: "Your lifestyle, skin goals and everyday habits matter." },
-  { num: "03", title: "Get your routine.", text: "Discover what your skin needs, and what it doesn't." },
-  { num: "04", title: "See your progress.", text: "Scan again. Track changes. Let your routine evolve with you." },
+export const howSteps = [
+  { num: "01", title: "Scan your skin", text: "One selfie, then your phone number. No questions." },
+  { num: "02", title: "Get your routine", text: "Personalised steps for your skin, morning and night. Nothing extra." },
+  { num: "03", title: "Check in at 6 weeks", text: "A phone check-in to see how your skin is doing." },
 ];
 
 export const fundamentals = [

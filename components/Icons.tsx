@@ -40,6 +40,12 @@ export const SparkleIcon = ({ size = 14 }: IconProps) => (
   </svg>
 );
 
+export const ChartIcon = ({ size = 22 }: IconProps) => (
+  <svg {...base(size)}>
+    <path d="M6 20v-5M12 20V10M18 20V4" />
+  </svg>
+);
+
 export const ScanIcon = ({ size = 16 }: IconProps) => (
   <svg {...base(size)}>
     <path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3" />
