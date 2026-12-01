@@ -12,6 +12,8 @@ interface Progress {
   eaten: number;
   coins: number;
   shuffles: number;
+  /** Undo charges. Earned like shuffles: one per first 3-star clear, and each press uses one. */
+  undos: number;
 }
 
 /** The complex set is the main game. ?maze=standard plays the original 100 levels, with its own saved progress. */
@@ -19,7 +21,7 @@ const standardMaze = () => typeof window !== "undefined" && new URLSearchParams(
 const OLD_KEY = "snacky-dash:maze:v3";
 const storageKey = () => (standardMaze() ? OLD_KEY : "snacky-dash:complex:v1");
 const START_COINS = 0;
-const EMPTY: Progress = { unlocked: 1, stars: {}, eaten: 0, coins: START_COINS, shuffles: 0 };
+const EMPTY: Progress = { unlocked: 1, stars: {}, eaten: 0, coins: START_COINS, shuffles: 0, undos: 0 };
 
 /** Coins paid for finishing a level, whatever the stars: a base plus a bonus per star. */
 const coinsFor = (stars: number) => 10 + 10 * stars;
@@ -46,6 +48,7 @@ function loadProgress(): Progress {
       eaten: Number(p.eaten) || 0,
       coins: p.coins === undefined ? START_COINS : Math.max(0, Number(p.coins) || 0),
       shuffles: Math.max(0, Number(p.shuffles) || 0),
+      undos: Math.max(0, Number(p.undos) || 0),
     };
   } catch {
     return EMPTY;
@@ -142,6 +145,7 @@ export default function SnackyGame() {
           eaten: p.eaten + s.newEaten,
           coins: p.coins + coinsFor(s.stars) + s.newCrates * COINS_PER_CRATE,
           shuffles: p.shuffles + (earned ? 1 : 0),
+          undos: p.undos + (earned ? 1 : 0),
         });
         engineRef.current?.markPaid();
       }
@@ -211,6 +215,13 @@ export default function SnackyGame() {
     engineRef.current?.restart();
   }, [setView]);
 
+  /** One undo costs one charge, and only when the engine actually takes a swipe back. Reads refs, so it is safe in the key handler. */
+  const undo = useCallback(() => {
+    const p = progressRef.current;
+    if (viewRef.current !== "playing" || p.undos <= 0) return;
+    if (engineRef.current?.undo()) updateProgress({ ...progressRef.current, undos: progressRef.current.undos - 1 });
+  }, [updateProgress]);
+
   // keyboard
   useEffect(() => {
     const onKey = (ev: KeyboardEvent) => {
@@ -223,7 +234,7 @@ export default function SnackyGame() {
 
       if (v === "playing" && (ev.key === "u" || ev.key === "U") && !ev.repeat) {
         ev.preventDefault();
-        e.undo();
+        undo();
         return;
       }
       if (v === "playing") {
@@ -260,16 +271,12 @@ export default function SnackyGame() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [play, retry, toMenu]);
+  }, [play, retry, toMenu, undo]);
 
   // keep the board price tags in sync with the coin balance
   useEffect(() => {
     engineRef.current?.setCoins(progress.coins);
   }, [progress.coins]);
-
-  const undo = () => {
-    engineRef.current?.undo();
-  };
 
   const snipTail = () => {
     const p = progressRef.current;
@@ -360,8 +367,8 @@ export default function SnackyGame() {
             <button className="sd-icon sd-boost" onClick={useShuffle} disabled={progress.shuffles <= 0} aria-label="Shuffle">
               🔀 {progress.shuffles}
             </button>
-            <button className="sd-icon sd-boost" onClick={undo} disabled={undoLeft <= 0} aria-label="Undo last swipe">
-              ↩︎ Undo
+            <button className="sd-icon sd-boost" onClick={undo} disabled={undoLeft <= 0 || progress.undos <= 0} aria-label="Undo last swipe">
+              ↩︎ {progress.undos}
             </button>
           </div>
         )}
