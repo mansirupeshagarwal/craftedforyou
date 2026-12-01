@@ -133,11 +133,43 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  /* If the content is taller than the screen, scroll from the top instead of cutting the top off. */
+  justify-content: safe center;
+  overflow-y: auto;
   gap: 12px;
   padding: 24px;
   text-align: center;
   color: #fff;
   background: linear-gradient(180deg, rgba(20, 16, 43, 0.35), rgba(20, 16, 43, 0.55));
+}
+
+/* Short phones (iPhone SE, or a browser with toolbars): tighten the overlays so the buttons stay on screen. */
+@media (max-height: 700px) {
+  .sd-overlay {
+    gap: 8px;
+    padding: 16px 20px;
+  }
+
+  .sd-h2 {
+    font-size: 26px;
+  }
+
+  .sd-sub {
+    margin: 0;
+    font-size: 15px;
+  }
+
+  .sd-btn {
+    padding: 11px 20px;
+  }
+
+  .sd-reward {
+    padding: 6px 12px;
+  }
+
+  .sd-gift-open {
+    font-size: 30px;
+  }
 }
 
 .sd-overlay--dim {
