@@ -316,7 +316,7 @@
   }
 }
 
-/* ---- Star meter: nine stars lead to a gift box. Every 9 stars pays a free Shuffle or Undo. ---- */
+/* ---- Star meter: 3 to 15 stars lead to a gift box that pays a free booster. ---- */
 .sd-meter {
   width: min(320px, 100%);
   padding: 10px 12px 8px;
@@ -389,6 +389,53 @@
   background: radial-gradient(circle at 35% 30%, #ffe27a, #ff9a1f);
   box-shadow: 0 0 0 4px rgba(255, 213, 74, 0.35), 0 0 18px rgba(255, 213, 74, 0.9);
   animation: sd-gift-bounce 0.9s ease-in-out infinite;
+}
+
+.sd-meter--many .sd-meter__star {
+  font-size: 14px;
+}
+
+.sd-meter--many.sd-meter--compact .sd-meter__star {
+  font-size: 12px;
+}
+
+/* The ready gift is a button. */
+.sd-meter__gift--btn {
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  font-family: inherit;
+  color: inherit;
+}
+
+.sd-meter__gift--btn:active {
+  transform: scale(0.92);
+}
+
+/* Shown after the gift is opened. */
+.sd-gift-open {
+  font-size: 40px;
+  line-height: 1;
+  animation: sd-gift-bounce 0.9s ease-in-out 2;
+}
+
+/* A short banner when a gift is handed over without the player opening it. */
+.sd-toast {
+  position: absolute;
+  top: 76px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ffd54a, #ff9a1f);
+  color: #3a2300;
+  font-weight: 900;
+  font-size: 14px;
+  white-space: nowrap;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  animation: sd-reward-in 0.5s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+  pointer-events: none;
 }
 
 .sd-meter__label {
@@ -471,6 +518,8 @@
 @media (prefers-reduced-motion: reduce) {
   .sd-meter__star.new,
   .sd-meter--full .sd-meter__gift,
+  .sd-gift-open,
+  .sd-toast,
   .sd-reward {
     animation: none;
   }

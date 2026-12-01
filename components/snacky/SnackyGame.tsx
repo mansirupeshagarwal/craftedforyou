@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BOARD_COST, SnackyEngine, useMaze, type Phase, type Summary } from "@/lib/snacky/engine";
-import { boosterAt, earnRewards, starsTowardReward, totalStars, STARS_PER_REWARD, type Booster, type Earned } from "@/lib/snacky/rewards";
+import { FIRST_GIFT_GOAL, GIFT_MAX, GIFT_STEP, boosterAt, earnStars, legacyMeter, openGift, totalStars, type Booster, type Earned } from "@/lib/snacky/rewards";
 import StarMeter from "./StarMeter";
 
 type View = Phase | "levels";
@@ -18,8 +18,12 @@ interface Progress {
   undos: number;
   /** Magnet charges. Earned from star rewards; each one pulls nearby fruit into its crates for 5 seconds. */
   magnets: number;
-  /** Star rewards already paid: one per 9 stars. */
-  starRewards: number;
+  /** Stars collected toward the current gift. */
+  giftStars: number;
+  /** Stars the current gift needs: 3, 6, 9, 12 or 15. It is re-rolled only when the gift is opened. */
+  giftGoal: number;
+  /** Gifts opened so far. They pay Magnet, Shuffle, Undo in turn. */
+  gifts: number;
 }
 
 /** The complex set is the main game. ?maze=standard plays the original 100 levels, with its own saved progress. */
@@ -27,7 +31,7 @@ const standardMaze = () => typeof window !== "undefined" && new URLSearchParams(
 const OLD_KEY = "snacky-dash:maze:v3";
 const storageKey = () => (standardMaze() ? OLD_KEY : "snacky-dash:complex:v1");
 const START_COINS = 0;
-const EMPTY: Progress = { unlocked: 1, stars: {}, eaten: 0, coins: START_COINS, shuffles: 0, undos: 0, magnets: 0, starRewards: 0 };
+const EMPTY: Progress = { unlocked: 1, stars: {}, eaten: 0, coins: START_COINS, shuffles: 0, undos: 0, magnets: 0, giftStars: 0, giftGoal: FIRST_GIFT_GOAL, gifts: 0 };
 
 /** Coins paid for finishing a level, whatever the stars: a base plus a bonus per star. */
 const coinsFor = (stars: number) => 10 + 10 * stars;
@@ -47,17 +51,33 @@ function loadProgress(): Progress {
       const o = JSON.parse(old) as Partial<Progress>;
       return { ...EMPTY, shuffles: Math.max(0, Number(o.shuffles) || 0) };
     }
-    const p = JSON.parse(raw) as Partial<Progress>;
-    return {
+    const p = JSON.parse(raw) as Partial<Progress> & { starRewards?: number };
+    const stars: Record<number, number> = p.stars && typeof p.stars === "object" ? p.stars : {};
+    let gift = { giftStars: 0, giftGoal: 0, gifts: 0 };
+    const goal = Number(p.giftGoal);
+    if (goal > 0) {
+      // Keep the saved goal, snapped to the allowed 3, 6, 9, 12, 15.
+      gift = {
+        giftGoal: Math.min(GIFT_MAX, Math.max(GIFT_STEP, Math.round(goal / GIFT_STEP) * GIFT_STEP)),
+        giftStars: Math.max(0, Number(p.giftStars) || 0),
+        gifts: Math.max(0, Number(p.gifts) || 0),
+      };
+    } else {
+      // Saved before random goals: roll one goal now and save it, so it stays put until the gift is opened.
+      gift = legacyMeter(stars, Math.max(0, Number(p.starRewards) || 0));
+    }
+    const out: Progress = {
       unlocked: Math.max(1, Number(p.unlocked) || 1),
-      stars: p.stars && typeof p.stars === "object" ? p.stars : {},
+      stars,
       eaten: Number(p.eaten) || 0,
       coins: p.coins === undefined ? START_COINS : Math.max(0, Number(p.coins) || 0),
       shuffles: Math.max(0, Number(p.shuffles) || 0),
       undos: Math.max(0, Number(p.undos) || 0),
       magnets: Math.max(0, Number(p.magnets) || 0),
-      starRewards: Math.max(0, Number(p.starRewards) || 0),
+      ...gift,
     };
+    if (!(goal > 0)) saveProgress(out);
+    return out;
   } catch {
     return EMPTY;
   }
@@ -80,6 +100,8 @@ const Stars = ({ n }: { n: number }) => (
     ))}
   </span>
 );
+
+const BOOSTER_LINE: Record<Booster, string> = { shuffle: "+1 🔀 Shuffle", undo: "+1 ↩︎ Undo", magnet: "+1 🧲 Magnet" };
 
 const KEY_DIR: Record<string, number> = {
   ArrowUp: 0,
@@ -110,6 +132,10 @@ export default function SnackyGame() {
   const [undoLeft, setUndoLeft] = useState(0);
   /** What the level just cleared paid out, shown on the cleared screen. */
   const [reward, setReward] = useState<Earned | null>(null);
+  /** Gifts opened on the cleared screen, shown as a card. */
+  const [opened, setOpened] = useState<Booster[]>([]);
+  /** A short banner for a gift that was handed over without the player opening it. */
+  const [toast, setToast] = useState<string | null>(null);
   /** Whole seconds of magnet left, 0 when it is off. */
   const [magnetLeft, setMagnetLeft] = useState(0);
 
@@ -149,8 +175,8 @@ export default function SnackyGame() {
       if (phase === "complete") {
         const p = progressRef.current;
         // Every finished round pays coins. Boosters only come from stars: a level's first 3-star clear pays a
-        // Shuffle and an Undo, and every 9 stars in total pays one more (see lib/snacky/rewards.ts).
-        const { stars, earned } = earnRewards(p.stars, p.starRewards, s.level, s.stars);
+        // Shuffle and an Undo, and new stars fill the gift meter (see lib/snacky/rewards.ts).
+        const { stars, earned } = earnStars(p.stars, s.level, s.stars);
         updateProgress({
           unlocked: Math.max(p.unlocked, s.level + 1),
           stars,
@@ -158,10 +184,13 @@ export default function SnackyGame() {
           coins: p.coins + coinsFor(s.stars) + s.newCrates * COINS_PER_CRATE,
           shuffles: p.shuffles + earned.shuffles,
           undos: p.undos + earned.undos,
-          magnets: p.magnets + earned.magnets,
-          starRewards: earned.claimed,
+          magnets: p.magnets,
+          giftStars: p.giftStars + earned.gained,
+          giftGoal: p.giftGoal,
+          gifts: p.gifts,
         });
         setReward(earned);
+        setOpened([]);
         engineRef.current?.markPaid();
       }
       setSummary(s);
@@ -213,12 +242,50 @@ export default function SnackyGame() {
     };
   }, [setView, updateProgress]);
 
+  /** Opens the gift if the meter is full: the booster is added and the next goal is rolled. Returns it, or null. */
+  const claimGift = useCallback((): Booster | null => {
+    const p = progressRef.current;
+    const r = openGift({ giftStars: p.giftStars, giftGoal: p.giftGoal, gifts: p.gifts });
+    if (!r) return null;
+    updateProgress({
+      ...p,
+      ...r.meter,
+      shuffles: p.shuffles + (r.booster === "shuffle" ? 1 : 0),
+      undos: p.undos + (r.booster === "undo" ? 1 : 0),
+      magnets: p.magnets + (r.booster === "magnet" ? 1 : 0),
+    });
+    return r.booster;
+  }, [updateProgress]);
+
+  /** The player taps the gift on the cleared screen. */
+  const openGiftNow = useCallback(() => {
+    const b = claimGift();
+    if (b) setOpened((o) => [...o, b]);
+  }, [claimGift]);
+
+  /** Opens a waiting gift from the menu or level picker, with a banner. */
+  const openGiftToast = useCallback(() => {
+    const b = claimGift();
+    if (b) setToast(`🎁 Gift opened: ${BOOSTER_LINE[b]}`);
+  }, [claimGift]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = window.setTimeout(() => setToast(null), 3500);
+    return () => window.clearTimeout(t);
+  }, [toast]);
+
   const play = useCallback(
     (n: number, fresh = true) => {
+      // Leaving the cleared screen without opening the gift still hands it over.
+      if (viewRef.current === "complete") {
+        const b = claimGift();
+        if (b) setToast(`🎁 Gift opened: ${BOOSTER_LINE[b]}`);
+      }
       setView("playing");
       engineRef.current?.start(n, fresh);
     },
-    [setView],
+    [setView, claimGift],
   );
 
   const toMenu = useCallback(() => {
@@ -360,8 +427,7 @@ export default function SnackyGame() {
 
   const levelCount = Math.max(12, Math.ceil((progress.unlocked + 3) / 4) * 4);
   const starTotal = totalStars(progress.stars);
-  const meter = starsTowardReward(starTotal, progress.starRewards);
-  const nextBooster: Booster = boosterAt(progress.starRewards + 1);
+  const nextBooster: Booster = boosterAt(progress.gifts + 1);
 
   return (
     <div className="sd-page">
@@ -433,7 +499,7 @@ export default function SnackyGame() {
               <span>🍎 {progress.eaten} eaten</span>
               <span>★ {starTotal}</span>
             </div>
-            <StarMeter filled={meter} next={nextBooster} waiting />
+            <StarMeter filled={progress.giftStars} goal={progress.giftGoal} next={nextBooster} onOpen={openGiftToast} />
             <p className="sd-help">
               <b>Swipe</b> or <b>arrows</b> to dash until you hit something
               <br />
@@ -450,7 +516,7 @@ export default function SnackyGame() {
         {view === "levels" && (
           <div className="sd-overlay sd-overlay--top">
             <h2 className="sd-h2">Pick a level</h2>
-            <StarMeter filled={meter} next={nextBooster} waiting compact />
+            <StarMeter filled={progress.giftStars} goal={progress.giftGoal} next={nextBooster} onOpen={openGiftToast} compact />
             <div className="sd-grid">
               {Array.from({ length: levelCount }, (_, i) => i + 1).map((n) => {
                 const open = n <= progress.unlocked;
@@ -515,26 +581,32 @@ export default function SnackyGame() {
               🍎 {summary.eaten}/{summary.total} · 🧺 {summary.delivered} delivered
             </p>
             <p className="sd-sub">+{coinsFor(summary.stars)} 🪙</p>
-            {reward && (reward.clear || reward.milestones.length > 0) && (
+            {reward?.clear && (
               <div className="sd-reward" role="status">
                 <div className="sd-reward__title">🎁 You earned a booster!</div>
-                {reward.clear && (
-                  <p className="sd-reward__line">
-                    First 3★ clear: <b>+1 🔀 Shuffle</b> and <b>+1 ↩︎ Undo</b>
-                  </p>
-                )}
-                {reward.milestones.map((b, i) => (
+                <p className="sd-reward__line">
+                  First 3★ clear: <b>+1 🔀 Shuffle</b> and <b>+1 ↩︎ Undo</b>
+                </p>
+              </div>
+            )}
+            {opened.length > 0 && (
+              <div className="sd-reward" role="status">
+                <div className="sd-gift-open">🎁</div>
+                <div className="sd-reward__title">Gift opened!</div>
+                {opened.map((b, i) => (
                   <p className="sd-reward__line" key={i}>
-                    {STARS_PER_REWARD} stars reached: <b>{b === "shuffle" ? "+1 🔀 Shuffle" : b === "undo" ? "+1 ↩︎ Undo" : "+1 🧲 Magnet"}</b>
+                    <b>{BOOSTER_LINE[b]}</b>
                   </p>
                 ))}
               </div>
             )}
             {reward && (
               <StarMeter
-                filled={reward.after}
-                fresh={Math.max(0, reward.after - reward.before)}
-                next={boosterAt(reward.claimed + (reward.after >= STARS_PER_REWARD ? 0 : 1))}
+                filled={progress.giftStars}
+                goal={progress.giftGoal}
+                fresh={opened.length > 0 ? 0 : reward.gained}
+                next={nextBooster}
+                onOpen={openGiftNow}
                 compact
               />
             )}
@@ -544,9 +616,22 @@ export default function SnackyGame() {
             <button className="sd-btn" onClick={() => play(summary.level)}>
               Replay for more stars
             </button>
-            <button className="sd-btn" onClick={() => setView("levels")}>
+            <button
+              className="sd-btn"
+              onClick={() => {
+                const b = claimGift();
+                if (b) setToast(`🎁 Gift opened: ${BOOSTER_LINE[b]}`);
+                setView("levels");
+              }}
+            >
               Levels
             </button>
+          </div>
+        )}
+
+        {toast && (
+          <div className="sd-toast" role="status">
+            {toast}
           </div>
         )}
       </div>
