@@ -3,7 +3,7 @@
 // Every level is solved by BFS, so each one is winnable and carries its optimal swipe count (par).
 // Boards block shortcuts and are treated as walls by the solver, so a level never needs coins.
 // Run: node scripts/gen-snacky-levels.mjs [count]
-import { writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { parseLevel, initialState, solve, stepOnce, fieldClear } from "../lib/snacky/level.ts";
 
 const COUNT = Number(process.argv[2]) || 12;
@@ -38,8 +38,25 @@ function rng(seed) {
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
+// Difficulty ramps up one notch at a time over levels 1 to 60. Level 1 is the baseline: 3 colors, 6 fruit,
+// 3 crates per station, 1 tight ring, 2 bridges, 1 gate. Everything below only ever grows.
 function params(n) {
-  return { colors: 3, stations: 2, per: 2, queue: 3, mc: 6, mr: 8, loops: 0.12, boards: 4, target: 30, n };
+  const d = (n - 1) / 59; // 0 at level 1, 1 at level 60
+  return {
+    colors: n < 30 ? 3 : 4,
+    stations: 2,
+    fruit: 6 + Math.floor(d * 7), // 6 up to 13 fruit on the field at the start
+    queue: n < 40 ? 3 : 4,
+    rings: n < 20 ? 1 : n < 45 ? 2 : 3,
+    bridges: n < 30 ? 2 : 3,
+    gates: n < 20 ? 1 : n < 40 ? 2 : 3,
+    junctions: 18 + Math.floor(d * 6),
+    mc: 6,
+    mr: 8,
+    loops: 0.12,
+    boards: 4,
+    n,
+  };
 }
 function _oldParams(n) {
   // 2 or 3 crate stations. A station shows one color at a time and is replaced by its next color
@@ -106,7 +123,7 @@ function makeQueues(colors, stations, len, rnd) {
 }
 
 function candidate(n, rnd) {
-  const { colors, stations, per, queue, mc, mr, loops, boards: boardCount } = params(n);
+  const { colors, stations, fruit: fruitCount, queue, rings, bridges: bridgeCount, gates: gateCount, mc, mr, loops, boards: boardCount } = params(n);
   const queues = makeQueues(colors, stations, queue, rnd);
   if (!queues) return null;
   const cols = 2 * mc + 1;
@@ -158,7 +175,6 @@ function candidate(n, rnd) {
 
   // Tight rings: open the four passages around a 2x2 block of maze cells. That makes an 8-cell loop,
   // so the trail runs right beside itself and a wrong turn runs into the body.
-  const rings = 1;
   for (let b = 0, tries = 0; b < rings && tries < 200; tries++) {
     const i = 1 + Math.floor(rnd() * (mc - 2));
     const j = 1 + Math.floor(rnd() * (mr - 2));
@@ -173,7 +189,6 @@ function candidate(n, rnd) {
   const crossings = [];
   const inner = [];
   for (let j = 1; j < mr - 1; j++) for (let i = 1; i < mc - 1; i++) inner.push([i, j]);
-  const bridgeCount = Math.min(3, 1 + Math.floor(n / 30));
   while (crossings.length < bridgeCount && inner.length) {
     const [i, j] = inner.splice(Math.floor(rnd() * inner.length), 1)[0];
     if (crossings.some(([a, b]) => Math.abs(a - i) + Math.abs(b - j) <= 1)) continue;
@@ -228,7 +243,7 @@ function candidate(n, rnd) {
 
   const floor = [];
   for (let c = 0; c < cols * rows; c++) if (!wall[c]) floor.push(c);
-  const need = 1 + colors * per;
+  const need = 1 + fruitCount;
   if (floor.length < need + 6) return null;
 
   // Crate stations sit on the grass where a slide naturally stops: the end of a straight run,
@@ -265,7 +280,7 @@ function candidate(n, rnd) {
     crates.push([...xy(stops.splice(Math.floor(rnd() * stops.length), 1)[0]), queues[j]]);
   }
   const fruit = [];
-  for (let k = 0; k < colors; k++) for (let i = 0; i < per; i++) fruit.push([...xy(take()), k]);
+  for (let i = 0; i < fruitCount; i++) fruit.push([...xy(take()), i % colors]);
 
   const grid = [];
   for (let y = 0; y < rows; y++) {
@@ -276,7 +291,6 @@ function candidate(n, rnd) {
 
   // Gates sit on straight corridor cells: exactly two floor neighbours, opposite each other.
   // Never next to a bridge, so the train cannot be stopped in the middle of a crossing.
-  const gateCount = Math.min(3, 1 + Math.floor(n / 35));
   const gates = [];
   for (let i = 0; i < gateCount; i++) {
     const cand = pool.filter((c) => {
@@ -296,39 +310,57 @@ function candidate(n, rnd) {
   return { cols, rows, grid, start: xy(start), fruit, crates, bridges, gates, boards, par: 0 };
 }
 
-const levels = [];
+// Level 1 is kept exactly as it is, as the baseline every later level builds on.
+const existing = JSON.parse(readFileSync(new URL("../lib/snacky/levels-complex.json", import.meta.url), "utf8"));
+// Progress is saved after every level, so a killed run picks up where it stopped.
+const PARTIAL = "/tmp/complex_partial.json";
+const levels = existsSync(PARTIAL) ? JSON.parse(readFileSync(PARTIAL, "utf8")) : [existing[0]];
+console.log(`starting from level ${levels.length + 1}, level 1 kept with par ${existing[0].par}`);
+// Worker mode: `node gen-complex-levels.mjs 60 --only 44,52` builds just those levels and saves each one to
+// /tmp/complex_level_N.json, so several workers can run side by side. No previous level is needed there.
+const only = process.argv[3] === "--only" ? process.argv[4].split(",").map(Number) : null;
+let prevPar = only ? 0 : levels[levels.length - 1].par;
 const t0 = Date.now();
-for (let n = 1; n <= COUNT; n++) {
-  // A gentle ramp across the set: more bridges and gates, and longer solutions, as n goes up.
-  const lo = Math.round(16 + n * 0.15);
-  const hi = Math.round(30 + n * 0.17);
-  const want = 22 + n * 0.2;
+const todo = only ?? Array.from({ length: Math.max(0, COUNT - levels.length) }, (_, i) => levels.length + 1 + i);
+for (const n of todo) {
+  // Each level asks for a longer solution than the one before (22 up to about 38 swipes), on top of the
+  // extra fruit, colors, rings, bridges and gates that params() adds.
+  const want = 22 + ((n - 1) / 59) * 16;
+  const { junctions: junctionCap } = params(n);
   let best = null;
   let bestScore = Infinity;
-  for (let round = 0; round < 12 && !best; round++) {
+  for (let round = 0; round < 40 && !best; round++) {
+    const slack = Math.floor(round / 10); // widen the band a little if nothing fits
+    const lo = Math.max(Math.round(want) - 2, prevPar - 1) - slack;
+    const hi = Math.max(Math.round(want) + 3, lo + 3 + slack) + slack;
     const rnd = rng(n * 7919 + 101 + round * 31);
     for (let tries = 0; tries < 80; tries++) {
-      const data = candidate(30 + n, rnd); // bridges and gates grow with n, up to 3 of each
+      const data = candidate(n, rnd);
       if (!data) continue;
       const L = parseLevel(data);
-      const r = solve(L, initialState(L), 150000, fieldClear);
+      const r = solve(L, initialState(L), 70000, fieldClear);
       if (r.budgetHit || r.moves < 2) continue;
-      if (junctions(data.grid) > 18) continue;
-      // Harder means a longer solution: more forks, gates and boards to work through. Keep 24 to 40 swipes.
+      if (junctions(data.grid) > junctionCap) continue;
       if (r.moves < lo || r.moves > hi) continue;
-      // Among those, prefer the level with the most places where a wrong swipe crashes into the body.
+      // Prefer the level closest to the swipe count we want, and with the most body traps.
       const traps = bodyTraps(L, r.path);
       const score = -traps * 100 + Math.abs(r.moves - want);
       if (score < bestScore) {
         bestScore = score;
         best = { ...data, par: r.moves };
-        console.log(`  candidate: par ${r.moves} body traps ${traps}`);
       }
     }
   }
   if (!best) throw new Error(`no complex level for ${n}`);
+  if (only) {
+    writeFileSync(`/tmp/complex_level_${n}.json`, JSON.stringify(best));
+    console.log(`complex level ${n}: fruit ${best.fruit.length} par ${best.par}`);
+    continue;
+  }
   levels.push(best);
-  console.log(`complex level ${n}: ${best.cols}x${best.rows} fruit ${best.fruit.length} par ${best.par} junctions ${junctions(best.grid)}`);
+  prevPar = best.par;
+  writeFileSync(PARTIAL, JSON.stringify(levels));
+  console.log(`complex level ${n}: fruit ${best.fruit.length} par ${best.par} junctions ${junctions(best.grid)} gates ${best.gates.length} bridges ${best.bridges.length}`);
 }
-writeFileSync(new URL("../lib/snacky/levels-complex.json", import.meta.url), JSON.stringify(levels));
+if (!only) writeFileSync(new URL("../lib/snacky/levels-complex.json", import.meta.url), JSON.stringify(levels));
 console.log(`done in ${((Date.now() - t0) / 1000).toFixed(1)}s`);

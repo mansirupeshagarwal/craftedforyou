@@ -18,6 +18,9 @@ export interface Summary {
   stars: number;
   /** The level failed because the train had no move left (not because it hit itself). */
   stuck: boolean;
+  /** Crates filled and fruit eaten since the last payout, so a level resumed after a tail snip never pays twice. */
+  newCrates: number;
+  newEaten: number;
 }
 
 interface FruitColor {
@@ -109,6 +112,9 @@ export class SnackyEngine {
   private phase: Internal = "menu";
   private eaten = 0;
   private delivered = 0;
+  /** Crates and fruit already paid out to the player. */
+  private paidCrates = 0;
+  private paidEaten = 0;
   private crashes = 0;
   private t = 0;
   private crashT = 0;
@@ -256,6 +262,8 @@ export class SnackyEngine {
     this.moveDur = this.interval();
     this.eaten = 0;
     this.delivered = 0;
+    this.paidCrates = 0;
+    this.paidEaten = 0;
     this.particles = [];
     this.leaving = [];
     this.appear = this.L.stationCell.map(() => 9);
@@ -277,11 +285,13 @@ export class SnackyEngine {
   private summary(): Summary {
     return {
       level: this.n,
-      eaten: this.eaten,
+      eaten: Math.min(this.eaten, this.total),
       total: this.total,
       delivered: this.delivered,
       crashes: this.crashes,
       stuck: this.stuck,
+      newCrates: Math.floor(this.delivered / CRATE_CAP) - this.paidCrates,
+      newEaten: Math.min(this.eaten, this.total) - this.paidEaten,
       stars: this.crashes === 0 ? 3 : this.crashes <= 2 ? 2 : 1,
     };
   }
@@ -326,6 +336,7 @@ export class SnackyEngine {
     }
 
     if (r.moved) this.prevPath = this.path(this.s);
+    const gotBefore = this.gotTotal();
     this.s = r.state;
     if (!r.moved) this.prevPath = this.path(this.s);
     // A move onto a stop takes longer and eases out, so the train slows down onto the dot.
@@ -338,9 +349,11 @@ export class SnackyEngine {
       this.tone(620 + Math.min(this.s.cars.length, 20) * 14, 0.08, "triangle", 0.05, 900);
     }
     if (r.delivered > 0) {
-      this.delivered += r.delivered;
+      // Only fruit that fits in the crate counts. Anything past a full crate is dropped and not counted.
+      const fitted = this.gotTotal() - gotBefore;
+      this.delivered += fitted;
       this.crateShake.set(r.crateCell, 0.4);
-      this.burst(r.crateCell, [PALETTE[r.crate].fill, "#fff", "#ffd54a"], 18, `+${r.delivered}`);
+      this.burst(r.crateCell, [PALETTE[r.crate].fill, "#fff", "#ffd54a"], 18, `+${fitted}`);
       this.tone(520, 0.12, "triangle", 0.07, 1040);
       this.tone(780, 0.16, "triangle", 0.06, undefined, 0.1);
     }
@@ -384,6 +397,74 @@ export class SnackyEngine {
     this.sliding = false;
     this.tone(180, 0.35, "sawtooth", 0.09, 40);
     this.burst(this.s.head, ["#fff", "#ff5d8f", "#ffb3c6"], 16);
+  }
+
+  /** Call after paying out a summary. Whatever it counted is not paid again later in the same level. */
+  markPaid() {
+    this.paidCrates = Math.floor(this.delivered / CRATE_CAP);
+    this.paidEaten = Math.min(this.eaten, this.total);
+  }
+
+  /** True when the level failed and a tail snip can pick it back up. */
+  get canSnip() {
+    return this.phase === "crashed";
+  }
+
+  /**
+   * Snip the tail: every fruit on the train goes into a matching crate (anything past a full crate is dropped),
+   * the rest of the train is cut off, and play resumes from where the head stopped. The caller charges the coins.
+   */
+  snipTail() {
+    if (this.phase !== "crashed") return false;
+    const L = this.L;
+    let st = this.s;
+    let moved = true;
+    while (moved && st.cars.length) {
+      moved = false;
+      for (let i = 0; i < L.stationCell.length; i++) {
+        const k = activeColor(L, st, i);
+        if (k < 0) continue;
+        const n = st.cars.filter((c) => c === k).length;
+        if (!n) continue;
+        const shift = 4 * i;
+        const have = (st.dl >> shift) & 15;
+        const fit = Math.min(n, CRATE_CAP - have);
+        const replaced = have + fit >= CRATE_CAP;
+        const dl = (st.dl & ~(15 << shift)) | ((replaced ? 0 : have + fit) << shift);
+        const sq = replaced ? st.sq + (1 << (3 * i)) : st.sq;
+        st = { ...st, cars: st.cars.filter((c) => c !== k), dl, sq };
+        this.delivered += fit;
+        const cell = L.stationCell[i];
+        this.crateShake.set(cell, 0.4);
+        this.burst(cell, [PALETTE[k].fill, "#fff", "#ffd54a"], 14, `+${fit}`);
+        if (replaced) {
+          this.leaving.push({ cell, k, count: CRATE_CAP, t: 0 });
+          this.appear[i] = -0.7;
+        }
+        moved = true;
+      }
+    }
+    // The tail is cut: only the head is left on the road.
+    this.s = { ...st, body: [], cars: [] };
+    this.prevPath = this.path(this.s);
+    this.sliding = false;
+    this.stopping = false;
+    this.queued = -1;
+    this.stuck = false;
+    this.acc = 0;
+    this.moveEase = false;
+    this.moveDur = this.interval();
+    this.tone(660, 0.1, "triangle", 0.07, 990);
+    this.tone(880, 0.14, "triangle", 0.06, undefined, 0.1);
+    this.phase = "playing";
+    if (this.done()) {
+      this.win();
+      return true;
+    }
+    this.refill();
+    this.checkStuck();
+    this.emit();
+    return true;
   }
 
   private win() {
@@ -1314,68 +1395,179 @@ export class SnackyEngine {
     const under = cur.map((_, i) => this.isUnder(cur, i));
     const drawing = pass === "under";
 
-    ctx.strokeStyle = "#2a1a0e";
+    // The body is a ribbon that tapers from the neck to the tail. Each link is drawn on its own so the width
+    // can change along the train; round caps hide the joins. A link goes under a bridge if either end does.
+    const n = L - 1;
+    const width = (i: number) => cs * (0.5 - 0.24 * (n > 1 ? (i - 1) / (n - 1) : 0));
+    const links: number[] = [];
+    for (let i = 1; i < L; i++) if ((under[i - 1] || under[i]) === drawing) links.push(i);
     ctx.lineCap = "round";
-    ctx.lineWidth = cs * 0.14;
-    ctx.beginPath();
-    for (let i = 1; i < L; i++) {
-      // A link goes under the deck if either end is under it.
-      if ((under[i - 1] || under[i]) !== drawing) continue;
+    ctx.lineJoin = "round";
+    // outline
+    ctx.strokeStyle = "#2a1260";
+    for (const i of links) {
+      ctx.lineWidth = width(i) + cs * 0.08;
+      ctx.beginPath();
       ctx.moveTo(vis[i - 1].x, vis[i - 1].y);
       ctx.lineTo(vis[i].x, vis[i].y);
+      ctx.stroke();
     }
-    ctx.stroke();
+    // body, a little darker toward the tail
+    for (const i of links) {
+      const shade = n > 1 ? (i - 1) / (n - 1) : 0;
+      ctx.strokeStyle = `rgb(${Math.round(150 - 40 * shade)}, ${Math.round(88 - 30 * shade)}, ${Math.round(236 - 40 * shade)})`;
+      ctx.lineWidth = width(i);
+      ctx.beginPath();
+      ctx.moveTo(vis[i - 1].x, vis[i - 1].y);
+      ctx.lineTo(vis[i].x, vis[i].y);
+      ctx.stroke();
+    }
+    // light stripe along the back, shifted up so the body looks round
+    ctx.strokeStyle = "rgba(255,255,255,0.28)";
+    for (const i of links) {
+      ctx.lineWidth = width(i) * 0.3;
+      const o = -width(i) * 0.14;
+      ctx.beginPath();
+      ctx.moveTo(vis[i - 1].x, vis[i - 1].y + o);
+      ctx.lineTo(vis[i].x, vis[i].y + o);
+      ctx.stroke();
+    }
+    // scale pattern: a diamond on the back of every link
+    ctx.fillStyle = "rgba(42,18,96,0.35)";
+    for (const i of links) {
+      const mx = (vis[i - 1].x + vis[i].x) / 2;
+      const my = (vis[i - 1].y + vis[i].y) / 2;
+      const r = width(i) * 0.26;
+      ctx.beginPath();
+      ctx.moveTo(mx, my - r);
+      ctx.lineTo(mx + r, my);
+      ctx.lineTo(mx, my + r);
+      ctx.lineTo(mx - r, my);
+      ctx.closePath();
+      ctx.fill();
+    }
+    // the tail ends in a small point
+    if (n >= 1 && under[L - 1] === drawing) {
+      const a = vis[L - 2 >= 0 ? L - 2 : 0];
+      const b = vis[L - 1];
+      const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      const tx = b.x + ((b.x - a.x) / len) * cs * 0.16;
+      const ty = b.y + ((b.y - a.y) / len) * cs * 0.16;
+      ctx.strokeStyle = "#2a1260";
+      ctx.lineWidth = cs * 0.1;
+      ctx.beginPath();
+      ctx.moveTo(b.x, b.y);
+      ctx.lineTo(tx, ty);
+      ctx.stroke();
+      ctx.strokeStyle = "#6a3ac0";
+      ctx.lineWidth = cs * 0.05;
+      ctx.beginPath();
+      ctx.moveTo(b.x, b.y);
+      ctx.lineTo(tx, ty);
+      ctx.stroke();
+    }
 
     const cars = this.s.cars;
-    // Each car is a big fruit. Tail first, so cars nearer the head draw on top.
+    // Each car is a fruit the snake has swallowed, riding on its back. Tail first, so cars nearer the head draw on top.
     for (let i = L - 1; i >= 1; i--) {
       if (under[i] !== drawing) continue;
-      this.fruitBall(vis[i].x, vis[i].y, cs * 0.34, cars[i - 1], true);
+      this.fruitBall(vis[i].x, vis[i].y, cs * 0.3, cars[i - 1], true);
     }
 
     if (under[0] !== drawing) return;
     const hv = vis[0];
-    const hr = cs * 0.5;
-    ctx.fillStyle = "#ffffff";
-    ctx.beginPath();
-    ctx.arc(hv.x, hv.y, hr + cs * 0.06, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#3a1c7a";
-    ctx.beginPath();
-    ctx.arc(hv.x, hv.y, hr + cs * 0.02, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = crashing ? "#ff8fa0" : "#9b5cf5";
-    ctx.beginPath();
-    ctx.arc(hv.x, hv.y, hr * 0.9, 0, Math.PI * 2);
-    ctx.fill();
-
     const fx = DX[this.dir];
     const fy = DY[this.dir];
     const px = -fy;
     const py = fx;
+
+    // A forked tongue flicks out in front of the head while the snake is alive.
+    if (!crashing) {
+      const flick = (Math.sin(this.t * 9) + 1) / 2;
+      const tl = cs * (0.12 + 0.2 * flick);
+      const bx = hv.x + fx * cs * 0.5;
+      const by = hv.y + fy * cs * 0.5;
+      ctx.strokeStyle = "#ff3d6e";
+      ctx.lineWidth = Math.max(1.5, cs * 0.05);
+      ctx.beginPath();
+      ctx.moveTo(bx, by);
+      ctx.lineTo(bx + fx * tl, by + fy * tl);
+      ctx.moveTo(bx + fx * tl, by + fy * tl);
+      ctx.lineTo(bx + fx * (tl + cs * 0.08) + px * cs * 0.07, by + fy * (tl + cs * 0.08) + py * cs * 0.07);
+      ctx.moveTo(bx + fx * tl, by + fy * tl);
+      ctx.lineTo(bx + fx * (tl + cs * 0.08) - px * cs * 0.07, by + fy * (tl + cs * 0.08) - py * cs * 0.07);
+      ctx.stroke();
+    }
+
+    // The head is an oval pointing the way the snake is heading, wider at the back and narrower at the snout.
+    ctx.save();
+    ctx.translate(hv.x, hv.y);
+    ctx.rotate(Math.atan2(fy, fx));
+    const headPath = (grow: number) => {
+      ctx.beginPath();
+      ctx.moveTo(cs * (0.52 + grow), 0);
+      ctx.bezierCurveTo(cs * (0.52 + grow), -cs * (0.3 + grow), cs * (0.2 + grow), -cs * (0.5 + grow), -cs * (0.12 + grow), -cs * (0.48 + grow));
+      ctx.bezierCurveTo(-cs * (0.5 + grow), -cs * (0.44 + grow), -cs * (0.5 + grow), cs * (0.44 + grow), -cs * (0.12 + grow), cs * (0.48 + grow));
+      ctx.bezierCurveTo(cs * (0.2 + grow), cs * (0.5 + grow), cs * (0.52 + grow), cs * (0.3 + grow), cs * (0.52 + grow), 0);
+      ctx.closePath();
+    };
+    ctx.fillStyle = "#ffffff";
+    headPath(0.07);
+    ctx.fill();
+    ctx.fillStyle = "#2a1260";
+    headPath(0.03);
+    ctx.fill();
+    ctx.fillStyle = crashing ? "#ff8fa0" : "#9b5cf5";
+    headPath(0);
+    ctx.fill();
+    // highlight on the top of the head, and a pale snout
+    ctx.fillStyle = "rgba(255,255,255,0.22)";
+    ctx.beginPath();
+    ctx.ellipse(cs * 0.02, -cs * 0.2, cs * 0.28, cs * 0.1, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = crashing ? "#ffd0d8" : "#c7a4ff";
+    ctx.beginPath();
+    ctx.ellipse(cs * 0.34, 0, cs * 0.16, cs * 0.14, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // nostrils
+    ctx.fillStyle = "#2a1260";
     for (const sd of [-1, 1]) {
-      const ex = hv.x + fx * cs * 0.1 + px * sd * cs * 0.16;
-      const ey = hv.y + fy * cs * 0.1 + py * sd * cs * 0.16;
+      ctx.beginPath();
+      ctx.arc(cs * 0.43, sd * cs * 0.06, cs * 0.025, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // eyes
+    for (const sd of [-1, 1]) {
+      const ex = cs * 0.1;
+      const ey = sd * cs * 0.24;
       if (crashing) {
         ctx.strokeStyle = "#3a1020";
         ctx.lineWidth = Math.max(1.5, cs * 0.05);
         ctx.beginPath();
-        ctx.moveTo(ex - cs * 0.06, ey - cs * 0.06);
-        ctx.lineTo(ex + cs * 0.06, ey + cs * 0.06);
-        ctx.moveTo(ex + cs * 0.06, ey - cs * 0.06);
-        ctx.lineTo(ex - cs * 0.06, ey + cs * 0.06);
+        ctx.moveTo(ex - cs * 0.07, ey - cs * 0.07);
+        ctx.lineTo(ex + cs * 0.07, ey + cs * 0.07);
+        ctx.moveTo(ex + cs * 0.07, ey - cs * 0.07);
+        ctx.lineTo(ex - cs * 0.07, ey + cs * 0.07);
         ctx.stroke();
       } else {
         ctx.fillStyle = "#fff";
         ctx.beginPath();
-        ctx.arc(ex, ey, cs * 0.1, 0, Math.PI * 2);
+        ctx.ellipse(ex, ey, cs * 0.12, cs * 0.13, 0, 0, Math.PI * 2);
         ctx.fill();
+        ctx.strokeStyle = "#2a1260";
+        ctx.lineWidth = Math.max(1, cs * 0.025);
+        ctx.stroke();
         ctx.fillStyle = "#1d1030";
         ctx.beginPath();
-        ctx.arc(ex + fx * cs * 0.03, ey + fy * cs * 0.03, cs * 0.05, 0, Math.PI * 2);
+        ctx.ellipse(ex + cs * 0.04, ey, cs * 0.06, cs * 0.075, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#fff";
+        ctx.beginPath();
+        ctx.arc(ex + cs * 0.055, ey - cs * 0.025, cs * 0.02, 0, Math.PI * 2);
         ctx.fill();
       }
     }
+    ctx.restore();
   }
 
   private render() {

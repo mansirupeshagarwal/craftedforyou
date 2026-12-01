@@ -25,7 +25,9 @@ const EMPTY: Progress = { unlocked: 1, stars: {}, eaten: 0, coins: START_COINS, 
 const coinsFor = (stars: number) => 10 + 10 * stars;
 /** Coins per crate filled, paid on a win and on a loss. */
 const COINS_PER_CRATE = 5;
-const EMPTY_SUMMARY: Summary = { level: 1, eaten: 0, total: 0, delivered: 0, crashes: 0, stars: 0, stuck: false };
+/** Coins to snip the tail after a failed level: the train's fruit goes into its crates and play resumes. */
+const SNIP_COST = 1000;
+const EMPTY_SUMMARY: Summary = { level: 1, eaten: 0, total: 0, delivered: 0, crashes: 0, stars: 0, stuck: false, newCrates: 0, newEaten: 0 };
 
 function loadProgress(): Progress {
   try {
@@ -125,7 +127,8 @@ export default function SnackyGame() {
       if (phase === "crashed") {
         const p = progressRef.current;
         // A filled crate pays even when the round is lost.
-        updateProgress({ ...p, eaten: p.eaten + s.eaten, coins: p.coins + Math.floor(s.delivered / 9) * COINS_PER_CRATE });
+        updateProgress({ ...p, eaten: p.eaten + s.newEaten, coins: p.coins + s.newCrates * COINS_PER_CRATE });
+        engineRef.current?.markPaid();
       }
       if (phase === "complete") {
         const p = progressRef.current;
@@ -135,10 +138,11 @@ export default function SnackyGame() {
         updateProgress({
           unlocked: Math.max(p.unlocked, s.level + 1),
           stars: { ...p.stars, [s.level]: Math.max(prev, s.stars) },
-          eaten: p.eaten + s.eaten,
-          coins: p.coins + coinsFor(s.stars) + Math.floor(s.delivered / 9) * COINS_PER_CRATE,
+          eaten: p.eaten + s.newEaten,
+          coins: p.coins + coinsFor(s.stars) + s.newCrates * COINS_PER_CRATE,
           shuffles: p.shuffles + (earned ? 1 : 0),
         });
+        engineRef.current?.markPaid();
       }
       setSummary(s);
       setView(phase);
@@ -255,6 +259,15 @@ export default function SnackyGame() {
   useEffect(() => {
     engineRef.current?.setCoins(progress.coins);
   }, [progress.coins]);
+
+  const snipTail = () => {
+    const p = progressRef.current;
+    const e = engineRef.current;
+    if (viewRef.current !== "crashed" || !e || p.coins < SNIP_COST) return;
+    // Charge first, so a win straight after the snip pays out on top of the new balance.
+    updateProgress({ ...p, coins: p.coins - SNIP_COST });
+    if (!e.snipTail()) updateProgress({ ...progressRef.current, coins: progressRef.current.coins + SNIP_COST });
+  };
 
   const useShuffle = () => {
     const p = progressRef.current;
@@ -418,6 +431,14 @@ export default function SnackyGame() {
             <button className="sd-btn sd-btn--main" onClick={retry} autoFocus>
               {summary.stuck ? "Restart level" : "Try again"}
             </button>
+            <button className="sd-btn" onClick={snipTail} disabled={progress.coins < SNIP_COST}>
+              ✂️ Snip the tail · {SNIP_COST} 🪙
+            </button>
+            <p className="sd-note">
+              {progress.coins < SNIP_COST
+                ? `Snip the tail needs ${SNIP_COST} 🪙. You have ${progress.coins}.`
+                : "Snip sends the train's fruit to its crates and keeps going."}
+            </p>
             <button className="sd-btn" onClick={() => setView("levels")}>
               Levels
             </button>

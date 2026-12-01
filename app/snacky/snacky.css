@@ -224,7 +224,13 @@
   transition: transform 0.1s;
 }
 
-.sd-btn:hover {
+.sd-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.25);
+}
+
+.sd-btn:hover:not(:disabled) {
   transform: translateY(-1px);
 }
 
