@@ -4,6 +4,7 @@
 
 import { parseLevel, initialState, stepOnce, isStop, crateBeside, activeColor, computeDots, DX, DY, type Level, type LevelData, type State } from "./level";
 import levelData from "./levels.json";
+import complexData from "./levels-complex.json";
 
 export type Phase = "menu" | "playing" | "paused" | "crashed" | "complete";
 type Internal = Phase | "crashing";
@@ -46,15 +47,21 @@ const PALETTE: FruitColor[] = [
   { name: "yellow", fill: "#ffd23a", dark: "#c99a00" },
 ];
 
-const LEVELS = levelData as unknown as LevelData[];
-export const LEVEL_COUNT = LEVELS.length;
+const STANDARD_LEVELS = levelData as unknown as LevelData[];
+const COMPLEX_LEVELS = complexData as unknown as LevelData[];
+/** The level set in use. ?maze=complex in the URL switches to the bigger maze with fewer junctions. */
+let LEVELS = STANDARD_LEVELS;
+export const LEVEL_COUNT = STANDARD_LEVELS.length;
+export function useMaze(name: "standard" | "complex") {
+  LEVELS = name === "complex" ? COMPLEX_LEVELS : STANDARD_LEVELS;
+}
 /** Coins to remove one board. */
 export const BOARD_COST = 25;
 /** Fruit one crate holds. A level ends when every crate is full. */
 export const CRATE_CAP = 9;
 
 /** The last cell before a stop takes this many times as long, so the train slows down onto it. */
-const STOP_SLOW = 1.8;
+const STOP_SLOW = 1.4;
 /** A regeneration adds at least this many fruit, and a level starts with at least this many on the field. */
 const MIN_FIELD_FRUIT = 10;
 
@@ -208,7 +215,7 @@ export class SnackyEngine {
   }
 
   get levelCount() {
-    return LEVEL_COUNT;
+    return LEVELS.length;
   }
 
   /**
@@ -232,7 +239,7 @@ export class SnackyEngine {
   // ---------- internals ----------
   private build(n: number) {
     this.n = n;
-    this.L = parseLevel(LEVELS[(n - 1) % LEVEL_COUNT]);
+    this.L = parseLevel(LEVELS[(n - 1) % LEVELS.length]);
     this.s = initialState(this.L);
     // Crates take 9 fruit each, and new fruit keeps appearing until every crate is full.
     this.L.capacity = this.L.capacity.map((c) => (c > 0 ? CRATE_CAP : 0));
@@ -285,8 +292,8 @@ export class SnackyEngine {
   }
 
   private interval() {
-    // Speeds up gently with the level, from 5 to 10 cells per second.
-    return 1 / Math.min(10, 5 + (this.n - 1) * 0.05);
+    // Speeds up gently with the level, from 8 to 12 cells per second.
+    return 1 / Math.min(12, 8 + (this.n - 1) * 0.05);
   }
 
   /** Called after the train stops. A queued swipe starts the next slide right away. */
@@ -1138,7 +1145,48 @@ export class SnackyEngine {
   }
 
   /** An open-top crate holding up to 9 fruit. Every fruit dropped in is drawn inside it. */
-  private drawCrate(cell: number, k: number, count: number, scale = 1, alpha = 1) {
+  /** The next colors this station will show after the current one, up to two. */
+  private upcomingColors(station: number): number[] {
+    const idx = (this.s.sq >> (3 * station)) & 7;
+    return this.L.stationColors[station].slice(idx + 1, idx + 3);
+  }
+
+  /**
+   * Crates stacked under the one on top: wooden slabs peeking out below it, each with the color
+   * stripe of the crate waiting in that layer. The deepest layer is drawn first.
+   */
+  private drawCrateStack(cell: number, colors: number[]) {
+    const { ctx, cs } = this;
+    const p = this.center(cell);
+    const s = cs * 1.06;
+    const x = p.x - s / 2;
+    const y = p.y - s * 0.5;
+    const off = cs * 0.26; // how far each crate in the stack sits below the one above it
+    const wood = "#c98a45";
+    const woodDark = "#4a2a10";
+    // one shadow under the whole stack
+    ctx.fillStyle = "rgba(0,40,0,0.35)";
+    ctx.beginPath();
+    ctx.ellipse(p.x, y + colors.length * off + s * 0.97, s * 0.52, s * 0.14, 0, 0, Math.PI * 2);
+    ctx.fill();
+    for (let j = colors.length; j >= 1; j--) {
+      const top = y + j * off;
+      ctx.fillStyle = wood;
+      ctx.beginPath();
+      ctx.roundRect(x, top, s, s * 0.92, s * 0.12);
+      ctx.fill();
+      ctx.strokeStyle = woodDark;
+      ctx.lineWidth = Math.max(2, cs * 0.05);
+      ctx.stroke();
+      // color stripe of the crate in this layer, on the part that shows below the crate above it
+      ctx.fillStyle = PALETTE[colors[j - 1]].fill;
+      ctx.beginPath();
+      ctx.roundRect(x + s * 0.04, top + s * 0.92 - cs * 0.1, s * 0.92, cs * 0.06, cs * 0.02);
+      ctx.fill();
+    }
+  }
+
+  private drawCrate(cell: number, k: number, count: number, scale = 1, alpha = 1, shadow = true) {
     const { ctx, cs } = this;
     const p = this.center(cell);
     if (scale <= 0 || alpha <= 0) return;
@@ -1158,11 +1206,13 @@ export class SnackyEngine {
     const y = p.y - s * 0.5;
     const wood = "#c98a45";
     const woodDark = "#4a2a10";
-    // soft shadow on the grass
-    ctx.fillStyle = "rgba(0,40,0,0.35)";
-    ctx.beginPath();
-    ctx.ellipse(p.x, y + s * 0.97, s * 0.52, s * 0.14, 0, 0, Math.PI * 2);
-    ctx.fill();
+    // soft shadow on the grass (a stack draws its own shadow underneath)
+    if (shadow) {
+      ctx.fillStyle = "rgba(0,40,0,0.35)";
+      ctx.beginPath();
+      ctx.ellipse(p.x, y + s * 0.97, s * 0.52, s * 0.14, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
     // back of the crate with an open top: wooden rim around a dark inside
     ctx.fillStyle = wood;
     ctx.beginPath();
@@ -1352,7 +1402,11 @@ export class SnackyEngine {
       const a = this.appear[i] ?? 9;
       if (k < 0 || a < 0) continue;
       const pop = a >= 0.35 ? 1 : 1 + Math.sin((a / 0.35) * Math.PI) * 0.18; // little bounce when it appears
-      this.drawCrate(this.L.stationCell[i], k, this.got(k), a >= 0.35 ? 1 : (a / 0.35) * pop, 1);
+      // Crates waiting under this one in the station's queue show as slabs peeking out below it.
+      const up = this.upcomingColors(i);
+      const stacked = a >= 0.35 && up.length > 0;
+      if (stacked) this.drawCrateStack(this.L.stationCell[i], up);
+      this.drawCrate(this.L.stationCell[i], k, this.got(k), a >= 0.35 ? 1 : (a / 0.35) * pop, 1, !stacked);
     }
     for (const c of this.leaving) {
       const u = c.t / 0.7;

@@ -78,14 +78,14 @@ export interface State {
 
 /** Junctions (three or more open neighbours) get a dot, except bridges. Call again after a board is removed. */
 export function computeDots(L: Level) {
-  const { cols, rows, wall, board, dot } = L;
+  const { cols, rows, wall, board, bridge, dot } = L;
   const open = (x: number, y: number) => x >= 0 && y >= 0 && x < cols && y < rows && !wall[y * cols + x] && !board[y * cols + x];
   dot.fill(0);
-  // Every crossing with three or four exits is a stop, bridge crossings included.
+  // Crossings with three or more exits are stops, except bridges: a train goes over or under a bridge without stopping.
   for (let y = 0; y < rows; y++) {
     for (let x = 0; x < cols; x++) {
       const c = y * cols + x;
-      if (wall[c] || board[c]) continue;
+      if (wall[c] || board[c] || bridge[c] >= 0) continue;
       let k = 0;
       for (let d = 0; d < 4; d++) if (open(x + DX[d], y + DY[d])) k++;
       if (k >= 3) dot[c] = 1;

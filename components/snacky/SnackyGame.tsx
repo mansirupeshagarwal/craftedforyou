@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BOARD_COST, SnackyEngine, type Phase, type Summary } from "@/lib/snacky/engine";
+import { BOARD_COST, SnackyEngine, useMaze, type Phase, type Summary } from "@/lib/snacky/engine";
 
 type View = Phase | "levels";
 
@@ -105,6 +105,7 @@ export default function SnackyGame() {
     progressRef.current = loaded;
     setProgress(loaded);
 
+    useMaze(new URLSearchParams(window.location.search).get("maze") === "complex" ? "complex" : "standard");
     const engine = new SnackyEngine(canvas, (phase, s) => {
       if (phase === "menu") {
         if (viewRef.current !== "levels") setView("menu");
