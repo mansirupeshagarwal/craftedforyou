@@ -9,12 +9,12 @@ export default function HowItWorks() {
         <div>
           <span className="hiw__pill">How it works</span>
           <h2 id="hiw-heading" className="hiw__heading">
-            A routine that moves with you.
+            A routine that keeps up with you.
           </h2>
-          <p className="hiw__sub">From your first scan to your next check-in.</p>
+          <p className="hiw__sub">Scan once, check in anytime. Your routine updates when your skin does.</p>
         </div>
         <Link href="/analyze" className="btn btn--gradient">
-          Start my skin scan <span aria-hidden>→</span>
+          Start my scan <span aria-hidden>→</span>
         </Link>
       </div>
 

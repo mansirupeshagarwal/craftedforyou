@@ -223,7 +223,8 @@ em {
 /* Desktop hero: full-bleed video, copy sits on the faded bottom edge (matches the live shop). */
 .hero {
   position: relative;
-  height: clamp(600px, 74vh, 820px);
+  /* Clip's 16:9 height at this width, capped so the headline and button stay above the fold. */
+  height: clamp(600px, min(56.25vw, 88vh), 100vh);
   overflow: hidden;
   background: var(--mist);
 }
@@ -234,7 +235,7 @@ em {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 18%;
+  object-position: center 12%;
 }
 
 .hero__video--mobile {
@@ -244,7 +245,7 @@ em {
 .hero__fade {
   position: absolute;
   inset: auto 0 0;
-  height: 42%;
+  height: 22%;
   background: linear-gradient(to bottom, rgba(232, 240, 240, 0), var(--mist));
 }
 
@@ -283,6 +284,12 @@ em {
 .hero__sub {
   margin: 14px 0 26px;
   font-size: 14px;
+  color: #3a3a46;
+}
+
+.hero__note {
+  margin: 10px 0 0;
+  font-size: 12px;
   color: #3a3a46;
 }
 

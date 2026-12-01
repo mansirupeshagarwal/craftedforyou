@@ -2,15 +2,12 @@ import Link from "next/link";
 import { heroStats } from "@/lib/content";
 import { ScanIcon } from "./Icons";
 
-type HeroProps = {
-  /** Video and poster for both breakpoints. Defaults to the homepage clip. */
-  video?: string;
-  poster?: string;
-};
+const video = "/images/hero.mp4";
+const poster = "/images/hero.jpg";
 
-export default function Hero({ video = "/images/hero-desktop.mp4", poster = "/images/hero-desktop.jpg" }: HeroProps) {
+export default function Hero() {
   return (
-    <section className="hero" aria-label="Unlock your skin potential">
+    <section className="hero" aria-label="Your skin, decoded">
       <video
         className="hero__video hero__video--desktop"
         src={video}
@@ -34,15 +31,16 @@ export default function Hero({ video = "/images/hero-desktop.mp4", poster = "/im
       <div className="hero__content page-width">
         <div className="hero__text">
           <h1 className="hero__heading">
-            Unlock your skin
+            Your skin,
             <br />
-            <span className="hero__accent">potential</span>
+            <span className="hero__accent">decoded.</span>
           </h1>
-          <p className="hero__sub">Personalised insights for your unique skin.</p>
+          <p className="hero__sub">One selfie. A real read on your skin. A routine built for you, not the internet.</p>
           <Link href="/analyze" className="btn btn--primary">
             <ScanIcon />
-            Analyze my skin
+            Scan my skin
           </Link>
+          <p className="hero__note">One selfie and your phone number. That&apos;s it.</p>
         </div>
 
         <ul className="hero__stats">

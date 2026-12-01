@@ -1,7 +1,7 @@
 export const navLinks = [
   { label: "Shop all", href: "/#concerns" },
   { label: "Shop by concern", href: "/#concerns" },
-  { label: "Skincare fundamentals", href: "/#fundamentals" },
+  { label: "Skin 101", href: "/#fundamentals" },
   { label: "Contact us", href: "#footer" },
 ];
 
@@ -81,7 +81,7 @@ export const faqs = [
   },
   {
     q: "How does the skin analysis work?",
-    a: "Analyze My Skin starts with a face scan, then a few questions about your day. You get a routine matched to your skin.",
+    a: "Scan my skin starts with one selfie, then your phone number. No questions. You get your main concern and products that match it.",
   },
   {
     q: "How do I choose products for my skin type?",
