@@ -1,6 +1,6 @@
 import { STARS_PER_REWARD, type Booster } from "@/lib/snacky/rewards";
 
-const NAME: Record<Booster, string> = { shuffle: "🔀 Shuffle", undo: "↩︎ Undo" };
+const NAME: Record<Booster, string> = { shuffle: "🔀 Shuffle", undo: "↩︎ Undo", magnet: "🧲 Magnet" };
 
 interface Props {
   /** Stars collected toward the next reward, 0 to 9. */

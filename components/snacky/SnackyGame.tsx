@@ -16,6 +16,8 @@ interface Progress {
   shuffles: number;
   /** Undo charges. Earned like shuffles: one per first 3-star clear, and each press uses one. */
   undos: number;
+  /** Magnet charges. Earned from star rewards; each one pulls nearby fruit into its crates for 5 seconds. */
+  magnets: number;
   /** Star rewards already paid: one per 9 stars. */
   starRewards: number;
 }
@@ -25,7 +27,7 @@ const standardMaze = () => typeof window !== "undefined" && new URLSearchParams(
 const OLD_KEY = "snacky-dash:maze:v3";
 const storageKey = () => (standardMaze() ? OLD_KEY : "snacky-dash:complex:v1");
 const START_COINS = 0;
-const EMPTY: Progress = { unlocked: 1, stars: {}, eaten: 0, coins: START_COINS, shuffles: 0, undos: 0, starRewards: 0 };
+const EMPTY: Progress = { unlocked: 1, stars: {}, eaten: 0, coins: START_COINS, shuffles: 0, undos: 0, magnets: 0, starRewards: 0 };
 
 /** Coins paid for finishing a level, whatever the stars: a base plus a bonus per star. */
 const coinsFor = (stars: number) => 10 + 10 * stars;
@@ -53,6 +55,7 @@ function loadProgress(): Progress {
       coins: p.coins === undefined ? START_COINS : Math.max(0, Number(p.coins) || 0),
       shuffles: Math.max(0, Number(p.shuffles) || 0),
       undos: Math.max(0, Number(p.undos) || 0),
+      magnets: Math.max(0, Number(p.magnets) || 0),
       starRewards: Math.max(0, Number(p.starRewards) || 0),
     };
   } catch {
@@ -107,6 +110,8 @@ export default function SnackyGame() {
   const [undoLeft, setUndoLeft] = useState(0);
   /** What the level just cleared paid out, shown on the cleared screen. */
   const [reward, setReward] = useState<Earned | null>(null);
+  /** Whole seconds of magnet left, 0 when it is off. */
+  const [magnetLeft, setMagnetLeft] = useState(0);
 
   const setView = useCallback((v: View) => {
     viewRef.current = v;
@@ -153,6 +158,7 @@ export default function SnackyGame() {
           coins: p.coins + coinsFor(s.stars) + s.newCrates * COINS_PER_CRATE,
           shuffles: p.shuffles + earned.shuffles,
           undos: p.undos + earned.undos,
+          magnets: p.magnets + earned.magnets,
           starRewards: earned.claimed,
         });
         setReward(earned);
@@ -163,6 +169,7 @@ export default function SnackyGame() {
     });
     engineRef.current = engine;
     engine.setUndoListener(setUndoLeft);
+    engine.setMagnetListener(setMagnetLeft);
 
     // Measure the canvas itself: on iPhone it is inset below the notch and above the home bar.
     // Read the notch height from CSS so the HUD clears it on iPhone.
@@ -231,6 +238,13 @@ export default function SnackyGame() {
     if (engineRef.current?.undo()) updateProgress({ ...progressRef.current, undos: progressRef.current.undos - 1 });
   }, [updateProgress]);
 
+  /** Switch the magnet on. It costs one charge, and only when the engine actually turns it on. */
+  const magnet = useCallback(() => {
+    const p = progressRef.current;
+    if (viewRef.current !== "playing" || p.magnets <= 0) return;
+    if (engineRef.current?.activateMagnet()) updateProgress({ ...progressRef.current, magnets: progressRef.current.magnets - 1 });
+  }, [updateProgress]);
+
   // keyboard
   useEffect(() => {
     const onKey = (ev: KeyboardEvent) => {
@@ -244,6 +258,11 @@ export default function SnackyGame() {
       if (v === "playing" && (ev.key === "u" || ev.key === "U") && !ev.repeat) {
         ev.preventDefault();
         undo();
+        return;
+      }
+      if (v === "playing" && (ev.key === "m" || ev.key === "M") && !ev.repeat) {
+        ev.preventDefault();
+        magnet();
         return;
       }
       if (v === "playing") {
@@ -280,7 +299,7 @@ export default function SnackyGame() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [play, retry, toMenu, undo]);
+  }, [play, retry, toMenu, undo, magnet]);
 
   // keep the board price tags in sync with the coin balance
   useEffect(() => {
@@ -380,6 +399,14 @@ export default function SnackyGame() {
             </button>
             <button className="sd-icon sd-boost" onClick={undo} disabled={undoLeft <= 0 || progress.undos <= 0} aria-label="Undo last swipe">
               ↩︎ {progress.undos}
+            </button>
+            <button
+              className={`sd-icon sd-boost${magnetLeft > 0 ? " on" : ""}`}
+              onClick={magnet}
+              disabled={magnetLeft > 0 || progress.magnets <= 0}
+              aria-label="Magnet: pull nearby fruit into its crates for 5 seconds"
+            >
+              🧲 {magnetLeft > 0 ? `${magnetLeft}s` : progress.magnets}
             </button>
           </div>
         )}
@@ -498,7 +525,7 @@ export default function SnackyGame() {
                 )}
                 {reward.milestones.map((b, i) => (
                   <p className="sd-reward__line" key={i}>
-                    {STARS_PER_REWARD} stars reached: <b>{b === "shuffle" ? "+1 🔀 Shuffle" : "+1 ↩︎ Undo"}</b>
+                    {STARS_PER_REWARD} stars reached: <b>{b === "shuffle" ? "+1 🔀 Shuffle" : b === "undo" ? "+1 ↩︎ Undo" : "+1 🧲 Magnet"}</b>
                   </p>
                 ))}
               </div>

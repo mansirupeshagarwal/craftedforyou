@@ -1,14 +1,16 @@
 // Star rewards for Snacky Dash. Boosters (Shuffle, Undo) are only ever earned with stars:
 //  - a level's first 3-star clear pays one Shuffle and one Undo
-//  - every 9 stars in total pays one more booster, alternating Shuffle, Undo, Shuffle, Undo...
+//  - every 9 stars in total pays one more booster, cycling Magnet, Shuffle, Undo, Magnet, Shuffle, Undo...
 // All of it is pure, so it can be tested without the game.
 
 export const STARS_PER_REWARD = 9;
 
-export type Booster = "shuffle" | "undo";
+export type Booster = "shuffle" | "undo" | "magnet";
+
+const CYCLE: Booster[] = ["magnet", "shuffle", "undo"];
 
 /** The booster paid by the k-th star reward (k starts at 1). */
-export const boosterAt = (k: number): Booster => (k % 2 === 1 ? "shuffle" : "undo");
+export const boosterAt = (k: number): Booster => CYCLE[(k - 1) % CYCLE.length];
 
 export const totalStars = (stars: Record<number, number>) => Object.values(stars).reduce((a, b) => a + b, 0);
 
@@ -22,6 +24,7 @@ export interface Earned {
   milestones: Booster[];
   shuffles: number;
   undos: number;
+  magnets: number;
   /** Meter before and after this clear, 0 to 9, for the animation. */
   before: number;
   after: number;
@@ -41,8 +44,9 @@ export function earnRewards(stars: Record<number, number>, claimed: number, leve
   for (let i = 1; i <= due; i++) milestones.push(boosterAt(claimed + i));
   const shuffles = (clear ? 1 : 0) + milestones.filter((m) => m === "shuffle").length;
   const undos = (clear ? 1 : 0) + milestones.filter((m) => m === "undo").length;
+  const magnets = milestones.filter((m) => m === "magnet").length;
   return {
     stars: nextStars,
-    earned: { clear, milestones, shuffles, undos, before, after: starsTowardReward(total, claimed), claimed: claimed + due },
+    earned: { clear, milestones, shuffles, undos, magnets, before, after: starsTowardReward(total, claimed), claimed: claimed + due },
   };
 }

@@ -78,6 +78,10 @@ export const CRATE_CAP = CRATE_FILL;
 /** Radius of a fruit as a fraction of a cell. The snake's body is exactly this wide. */
 const FRUIT_RADIUS = 0.34;
 
+/** Magnet booster: how long it lasts, and how far from the head it reaches, in cells. */
+export const MAGNET_SECONDS = 5;
+export const MAGNET_RADIUS = 3.5;
+
 /** The last cell before a stop takes this many times as long, so the train slows down onto it. */
 const STOP_SLOW = 1.4;
 /** A regeneration adds at least this many fruit, and a level starts with at least this many on the field. */
@@ -133,6 +137,14 @@ export class SnackyEngine {
   /** Snapshots taken at rest, one per swipe. Undo pops the latest. Cleared when undo would be an exploit. */
   private undoStack: UndoSnap[] = [];
   private undoListener: ((n: number) => void) | null = null;
+  /** Seconds of magnet left. While above 0, fruit near the head flies to its crate. */
+  private magnetT = 0;
+  private magnetShown = 0;
+  private magnetListener: ((secondsLeft: number) => void) | null = null;
+  /** Fruit in flight to a crate. The delivery already counted, so this is only the animation. t < 0 means waiting its turn. */
+  private flying: { from: number; to: number; k: number; t: number }[] = [];
+  /** Where the head is drawn this frame, so the magnet ring follows it while it slides. */
+  private headPos = { x: 0, y: 0 };
   private crashes = 0;
   private t = 0;
   private crashT = 0;
@@ -283,6 +295,9 @@ export class SnackyEngine {
     this.delivered = 0;
     this.paidCrates = 0;
     this.paidEaten = 0;
+    this.magnetT = 0;
+    this.flying = [];
+    this.notifyMagnet();
     this.clearUndo(); // also tells the UI, so the button greys out instead of staying lit with nothing to undo
     this.particles = [];
     this.leaving = [];
@@ -412,6 +427,8 @@ export class SnackyEngine {
   private crash() {
     if (this.phase !== "playing") return;
     this.phase = "crashing";
+    this.magnetT = 0;
+    this.notifyMagnet();
     this.notifyUndo();
     this.crashT = 0;
     this.crashes++;
@@ -425,6 +442,90 @@ export class SnackyEngine {
   markPaid() {
     this.paidCrates = Math.floor(this.delivered / CRATE_CAP);
     this.paidEaten = Math.min(this.eaten, this.total);
+  }
+
+  /** Tell the UI how many whole seconds of magnet are left (0 when off). Called when that number changes. */
+  setMagnetListener(fn: (secondsLeft: number) => void) {
+    this.magnetListener = fn;
+    fn(Math.ceil(this.magnetT));
+  }
+
+  private notifyMagnet() {
+    const shown = Math.ceil(this.magnetT);
+    if (shown === this.magnetShown) return;
+    this.magnetShown = shown;
+    this.magnetListener?.(shown);
+  }
+
+  get magnetActive() {
+    return this.magnetT > 0;
+  }
+
+  /** Switch the magnet on for 5 seconds. The caller charges the booster. Does nothing while it is already on. */
+  activateMagnet(): boolean {
+    if (this.phase !== "playing" || this.magnetT > 0) return false;
+    this.magnetT = MAGNET_SECONDS;
+    this.notifyMagnet();
+    this.tone(300, 0.2, "sawtooth", 0.05, 700);
+    this.pullFruit();
+    return true;
+  }
+
+  /**
+   * Every fruit within the magnet's reach of the head that has a crate wanting its color goes straight into
+   * that crate. Fruit with no matching crate is left alone. The delivery counts at once; the fruit just flies.
+   */
+  private pullFruit() {
+    const L = this.L;
+    const hx = this.s.head % L.cols;
+    const hy = Math.floor(this.s.head / L.cols);
+    const r2 = MAGNET_RADIUS * MAGNET_RADIUS;
+    let st = this.s;
+    let pulled = 0;
+    for (let c = 0; c < L.cols * L.rows; c++) {
+      const fi = L.fruitIdx[c];
+      if (fi < 0 || !(st.mask & (1 << fi))) continue;
+      const dx = (c % L.cols) - hx;
+      const dy = Math.floor(c / L.cols) - hy;
+      if (dx * dx + dy * dy > r2) continue;
+      const k = L.fruitColor[fi];
+      let station = -1;
+      for (let i = 0; i < L.stationCell.length; i++) {
+        if (activeColor(L, st, i) === k && (this.appear[i] ?? 9) >= 0) {
+          station = i;
+          break;
+        }
+      }
+      if (station < 0) continue;
+      const shift = 4 * station;
+      const have = (st.dl >> shift) & 15;
+      const replaced = have + 1 >= CRATE_CAP;
+      st = {
+        ...st,
+        mask: st.mask & ~(1 << fi),
+        dl: (st.dl & ~(15 << shift)) | ((replaced ? 0 : have + 1) << shift),
+        sq: replaced ? st.sq + (1 << (3 * station)) : st.sq,
+      };
+      this.eaten++;
+      this.delivered++;
+      const cell = L.stationCell[station];
+      this.flying.push({ from: c, to: cell, k, t: -pulled * 0.07 });
+      this.crateShake.set(cell, 0.4);
+      if (replaced) {
+        this.leaving.push({ cell, k, count: CRATE_CAP, t: 0 });
+        this.appear[station] = -0.7;
+        this.burst(cell, ["#ffd54a", "#fff", PALETTE[k].fill], 14);
+      }
+      pulled++;
+    }
+    if (!pulled) return;
+    this.s = st;
+    this.tone(700 + Math.min(pulled, 6) * 60, 0.1, "triangle", 0.05, 1100);
+    if (this.done()) {
+      this.win();
+      return;
+    }
+    this.refill();
   }
 
   /** Tell the UI how many undos are left. Called on every change. */
@@ -563,6 +664,8 @@ export class SnackyEngine {
 
   private win() {
     this.phase = "complete";
+    this.magnetT = 0;
+    this.notifyMagnet();
     this.sliding = false;
     this.burst(this.s.head, ["#ffd54a", "#ff8fc2", "#7ad7ff", "#9be58b"], 40);
     this.tone(523, 0.12, "triangle", 0.07);
@@ -603,6 +706,13 @@ export class SnackyEngine {
     for (const c of this.leaving) c.t += dt;
     this.leaving = this.leaving.filter((c) => c.t < 0.7);
     this.appear = this.appear.map((a) => a + dt);
+    for (const f of this.flying) f.t += dt;
+    this.flying = this.flying.filter((f) => f.t < 0.5);
+    if (this.magnetT > 0 && this.phase === "playing") {
+      this.magnetT = Math.max(0, this.magnetT - dt);
+      if (this.magnetT > 0) this.pullFruit();
+      this.notifyMagnet();
+    }
     for (const [cell, left] of this.crateShake) {
       if (left <= dt) this.crateShake.delete(cell);
       else this.crateShake.set(cell, left - dt);
@@ -1569,6 +1679,7 @@ export class SnackyEngine {
       const from = this.center(oldCell);
       vis.push({ x: from.x + (to.x - from.x) * f, y: from.y + (to.y - from.y) * f });
     }
+    this.headPos = vis[0];
     const crashing = this.phase === "crashing" || this.phase === "crashed";
     const under = cur.map((_, i) => this.isUnder(cur, i));
     const drawing = pass === "under";
@@ -1751,6 +1862,49 @@ export class SnackyEngine {
     ctx.restore();
   }
 
+  /** The magnet's reach, a pulsing ring around the head, and the fruit flying into its crates. */
+  private drawMagnet() {
+    const { ctx, cs } = this;
+    for (const f of this.flying) {
+      const a = this.center(f.from);
+      const b = this.center(f.to);
+      const u = clamp(f.t / 0.5, 0, 1);
+      const e = u * u * (3 - 2 * u);
+      const x = a.x + (b.x - a.x) * e;
+      const y = a.y + (b.y - a.y) * e - Math.sin(Math.PI * u) * cs * 1.1;
+      this.fruitBall(x, y, cs * FRUIT_RADIUS * (1 - 0.45 * e), f.k, false);
+    }
+    if (this.magnetT <= 0 || this.phase === "menu") return;
+    const { x, y } = this.headPos;
+    const R = cs * MAGNET_RADIUS;
+    const pulse = 1 + Math.sin(this.t * 6) * 0.025;
+    // fades out and blinks over the last second, so the player sees it is about to end
+    const fade = this.magnetT < 1 ? 0.45 + 0.55 * Math.abs(Math.sin(this.t * 14)) : 1;
+    ctx.save();
+    ctx.globalAlpha = fade;
+    const g = ctx.createRadialGradient(x, y, R * 0.2, x, y, R * pulse);
+    g.addColorStop(0, "rgba(255,90,90,0)");
+    g.addColorStop(0.85, "rgba(255,90,140,0.14)");
+    g.addColorStop(1, "rgba(255,90,140,0.32)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, R * pulse, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.setLineDash([cs * 0.35, cs * 0.25]);
+    ctx.lineDashOffset = -this.t * cs * 1.2;
+    ctx.lineWidth = Math.max(2, cs * 0.07);
+    ctx.strokeStyle = "rgba(255,255,255,0.9)";
+    ctx.beginPath();
+    ctx.arc(x, y, R * pulse, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.font = `${Math.round(cs * 0.55)}px system-ui, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("🧲", x, y - cs * 0.78);
+    ctx.restore();
+  }
+
   private render() {
     const { ctx, W, H, cs } = this;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -1795,6 +1949,7 @@ export class SnackyEngine {
     this.clipUnderBridges(() => this.drawTrain("under"));
     this.drawBridgeDecks();
     this.drawTrain("over");
+    this.drawMagnet();
 
     for (const p of this.particles) {
       const a = 1 - p.life / p.max;
