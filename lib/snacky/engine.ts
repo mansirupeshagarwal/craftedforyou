@@ -75,6 +75,9 @@ export const BOARD_COST = 100;
 /** Fruit one crate holds. A level ends when every crate is full. */
 export const CRATE_CAP = CRATE_FILL;
 
+/** Radius of a fruit as a fraction of a cell. The snake's body is exactly this wide. */
+const FRUIT_RADIUS = 0.34;
+
 /** The last cell before a stop takes this many times as long, so the train slows down onto it. */
 const STOP_SLOW = 1.4;
 /** A regeneration adds at least this many fruit, and a level starts with at least this many on the field. */
@@ -1571,7 +1574,8 @@ export class SnackyEngine {
     // The body is a ribbon that tapers from the neck to the tail. Each link is drawn on its own so the width
     // can change along the train; round caps hide the joins. A link goes under a bridge if either end does.
     const n = L - 1;
-    const width = (i: number) => cs * (0.5 - 0.24 * (n > 1 ? (i - 1) / (n - 1) : 0));
+    // Constant width: the body is as wide as a fruit on the field, so the snake reads as a row of the same fruit.
+    const width = (_i: number) => cs * FRUIT_RADIUS * 2;
     const links: number[] = [];
     for (let i = 1; i < L; i++) if ((under[i - 1] || under[i]) === drawing) links.push(i);
     ctx.lineCap = "round";
@@ -1644,7 +1648,7 @@ export class SnackyEngine {
     // Each car is a fruit the snake has swallowed, riding on its back. Tail first, so cars nearer the head draw on top.
     for (let i = L - 1; i >= 1; i--) {
       if (under[i] !== drawing) continue;
-      this.fruitBall(vis[i].x, vis[i].y, cs * 0.3, cars[i - 1], true);
+      this.fruitBall(vis[i].x, vis[i].y, cs * FRUIT_RADIUS, cars[i - 1], true);
     }
 
     if (under[0] !== drawing) return;
@@ -1676,6 +1680,8 @@ export class SnackyEngine {
     ctx.save();
     ctx.translate(hv.x, hv.y);
     ctx.rotate(Math.atan2(fy, fx));
+    // Squash the head across the snake so it is the same width as the body. Length is unchanged.
+    ctx.scale(1, (cs * FRUIT_RADIUS * 2) / (cs * 0.96));
     const headPath = (grow: number) => {
       ctx.beginPath();
       ctx.moveTo(cs * (0.52 + grow), 0);
@@ -1764,7 +1770,7 @@ export class SnackyEngine {
       if (fi < 0 || !(this.s.mask & (1 << fi))) continue;
       const p = this.center(c);
       const bob = Math.sin(this.t * 4 + c) * cs * 0.03;
-      this.fruitBall(p.x, p.y + bob, cs * 0.34, this.L.fruitColor[fi], true);
+      this.fruitBall(p.x, p.y + bob, cs * FRUIT_RADIUS, this.L.fruitColor[fi], true);
     }
     // One crate per station, showing the color it is on now. A finished station is left as bare grass.
     for (let i = 0; i < this.L.stationCell.length; i++) {
