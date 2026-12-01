@@ -14,18 +14,29 @@ interface Progress {
   shuffles: number;
 }
 
-const KEY = "snacky-dash:maze:v3";
-const START_COINS = 30;
+/** The complex set is the main game. ?maze=standard plays the original 100 levels, with its own saved progress. */
+const standardMaze = () => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("maze") === "standard";
+const OLD_KEY = "snacky-dash:maze:v3";
+const storageKey = () => (standardMaze() ? OLD_KEY : "snacky-dash:complex:v1");
+const START_COINS = 0;
 const EMPTY: Progress = { unlocked: 1, stars: {}, eaten: 0, coins: START_COINS, shuffles: 0 };
 
 /** Coins paid for finishing a level, whatever the stars: a base plus a bonus per star. */
 const coinsFor = (stars: number) => 10 + 10 * stars;
+/** Coins per crate filled, paid on a win and on a loss. */
+const COINS_PER_CRATE = 5;
 const EMPTY_SUMMARY: Summary = { level: 1, eaten: 0, total: 0, delivered: 0, crashes: 0, stars: 0, stuck: false };
 
 function loadProgress(): Progress {
   try {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return EMPTY;
+    const raw = localStorage.getItem(storageKey());
+    if (!raw) {
+      // First time on the complex set: levels and coins start over at 0. Shuffles still carry across.
+      const old = storageKey() !== OLD_KEY ? localStorage.getItem(OLD_KEY) : null;
+      if (!old) return EMPTY;
+      const o = JSON.parse(old) as Partial<Progress>;
+      return { ...EMPTY, shuffles: Math.max(0, Number(o.shuffles) || 0) };
+    }
     const p = JSON.parse(raw) as Partial<Progress>;
     return {
       unlocked: Math.max(1, Number(p.unlocked) || 1),
@@ -41,7 +52,7 @@ function loadProgress(): Progress {
 
 function saveProgress(p: Progress) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(p));
+    localStorage.setItem(storageKey(), JSON.stringify(p));
   } catch {
     /* storage unavailable: play on without saving */
   }
@@ -105,7 +116,7 @@ export default function SnackyGame() {
     progressRef.current = loaded;
     setProgress(loaded);
 
-    useMaze(new URLSearchParams(window.location.search).get("maze") === "complex" ? "complex" : "standard");
+    useMaze(standardMaze() ? "standard" : "complex");
     const engine = new SnackyEngine(canvas, (phase, s) => {
       if (phase === "menu") {
         if (viewRef.current !== "levels") setView("menu");
@@ -113,7 +124,8 @@ export default function SnackyGame() {
       }
       if (phase === "crashed") {
         const p = progressRef.current;
-        updateProgress({ ...p, eaten: p.eaten + s.eaten });
+        // A filled crate pays even when the round is lost.
+        updateProgress({ ...p, eaten: p.eaten + s.eaten, coins: p.coins + Math.floor(s.delivered / 9) * COINS_PER_CRATE });
       }
       if (phase === "complete") {
         const p = progressRef.current;
@@ -124,7 +136,7 @@ export default function SnackyGame() {
           unlocked: Math.max(p.unlocked, s.level + 1),
           stars: { ...p.stars, [s.level]: Math.max(prev, s.stars) },
           eaten: p.eaten + s.eaten,
-          coins: p.coins + coinsFor(s.stars),
+          coins: p.coins + coinsFor(s.stars) + Math.floor(s.delivered / 9) * COINS_PER_CRATE,
           shuffles: p.shuffles + (earned ? 1 : 0),
         });
       }

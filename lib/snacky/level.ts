@@ -72,7 +72,7 @@ export interface State {
   gf: number;
   /** Station progress: 3 bits per station, the index of the color it currently shows. */
   sq: number;
-  /** Fruit delivered so far: 4 bits per color. */
+  /** Fruit delivered into each station's current crate: 4 bits per station. */
   dl: number;
 }
 
@@ -92,6 +92,9 @@ export function computeDots(L: Level) {
     }
   }
 }
+
+/** Fruit one crate holds. A crate is replaced once it has this many. */
+export const CRATE_FILL = 9;
 
 export function parseLevel(d: LevelData): Level {
   const { cols, rows } = d;
@@ -237,11 +240,14 @@ function dockBeside(L: Level, s: State, cell: number): Dock | null {
     const delivered = s.cars.filter((c) => c === color).length;
     const cars = s.cars.filter((c) => c !== color);
     const body = s.body.slice(0, cars.length);
+    // Count is kept per station, so a color can appear in several crates (even the same station's queue).
+    const shift = 4 * station;
+    const cnt = Math.min(15, ((s.dl >> shift) & 15) + delivered);
+    // The crate is replaced once it is full, and the next crate in the station's queue starts from 0.
+    const replaced = cnt >= CRATE_FILL;
     let sq = s.sq;
-    const dl = s.dl + (delivered << (4 * color));
-    // The crate is replaced once it is full.
-    const replaced = ((dl >> (4 * color)) & 15) >= L.capacity[color];
     if (replaced) sq += 1 << (3 * station);
+    const dl = (s.dl & ~(15 << shift)) | ((replaced ? 0 : cnt) << shift);
     return {
       state: { head: s.head, body, cars, mask: s.mask, gf: s.gf, sq, dl },
       crate: color,
@@ -361,9 +367,14 @@ export interface SolveResult {
   visited: number;
 }
 
+/** The field is clear: every fruit has been eaten. Cars may still be on the train, and refill takes over. */
+export function fieldClear(s: State) {
+  return s.mask === 0;
+}
+
 /** Breadth-first search over swipes. Gives the optimal swipe count when it finds one. */
-export function solve(L: Level, from: State, budget = 200000): SolveResult {
-  if (isWon(from)) return { moves: 0, path: [], budgetHit: false, visited: 1 };
+export function solve(L: Level, from: State, budget = 200000, goal: (s: State) => boolean = isWon): SolveResult {
+  if (goal(from)) return { moves: 0, path: [], budgetHit: false, visited: 1 };
   const seen = new Set<string>([key(from)]);
   type Node = { s: State; parent: number; d: number };
   const nodes: Node[] = [{ s: from, parent: -1, d: -1 }];
@@ -376,7 +387,7 @@ export function solve(L: Level, from: State, budget = 200000): SolveResult {
       if (seen.has(k)) continue;
       seen.add(k);
       nodes.push({ s: ns, parent: qi, d });
-      if (isWon(ns)) {
+      if (goal(ns)) {
         const path: number[] = [];
         for (let i = nodes.length - 1; nodes[i].parent >= 0; i = nodes[i].parent) path.push(nodes[i].d);
         path.reverse();

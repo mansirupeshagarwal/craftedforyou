@@ -2,7 +2,7 @@
 // Swipe to slide the train until a wall or a crate stops it. Each crate unloads the cars of its color.
 // Bite your own train and the level restarts at once. No lives, no timers, no ads.
 
-import { parseLevel, initialState, stepOnce, isStop, crateBeside, activeColor, computeDots, DX, DY, type Level, type LevelData, type State } from "./level";
+import { parseLevel, initialState, stepOnce, isStop, crateBeside, activeColor, computeDots, CRATE_FILL, DX, DY, type Level, type LevelData, type State } from "./level";
 import levelData from "./levels.json";
 import complexData from "./levels-complex.json";
 
@@ -49,16 +49,16 @@ const PALETTE: FruitColor[] = [
 
 const STANDARD_LEVELS = levelData as unknown as LevelData[];
 const COMPLEX_LEVELS = complexData as unknown as LevelData[];
-/** The level set in use. ?maze=complex in the URL switches to the bigger maze with fewer junctions. */
-let LEVELS = STANDARD_LEVELS;
-export const LEVEL_COUNT = STANDARD_LEVELS.length;
+/** The level set in use. The complex set is the main game; ?maze=standard switches to the original 100 levels. */
+let LEVELS = COMPLEX_LEVELS;
+export const LEVEL_COUNT = COMPLEX_LEVELS.length;
 export function useMaze(name: "standard" | "complex") {
   LEVELS = name === "complex" ? COMPLEX_LEVELS : STANDARD_LEVELS;
 }
 /** Coins to remove one board. */
-export const BOARD_COST = 25;
+export const BOARD_COST = 100;
 /** Fruit one crate holds. A level ends when every crate is full. */
-export const CRATE_CAP = 9;
+export const CRATE_CAP = CRATE_FILL;
 
 /** The last cell before a stop takes this many times as long, so the train slows down onto it. */
 const STOP_SLOW = 1.4;
@@ -242,8 +242,8 @@ export class SnackyEngine {
     this.L = parseLevel(LEVELS[(n - 1) % LEVELS.length]);
     this.s = initialState(this.L);
     // Crates take 9 fruit each, and new fruit keeps appearing until every crate is full.
-    this.L.capacity = this.L.capacity.map((c) => (c > 0 ? CRATE_CAP : 0));
-    this.total = this.L.capacity.reduce((a, b) => a + b, 0);
+    // Every crate in every station's queue counts, so a color can be in several crates.
+    this.total = this.L.stationColors.reduce((a, c) => a + c.length, 0) * CRATE_CAP;
     this.prevPath = this.path(this.s);
     this.dir = 1;
     this.sliding = false;
@@ -1045,14 +1045,18 @@ export class SnackyEngine {
     }
   }
 
-  /** Fruit of color k delivered so far. */
-  private got(k: number) {
-    return (this.s.dl >> (4 * k)) & 15;
+  /** Fruit delivered into station i's current crate. */
+  private got(i: number) {
+    return (this.s.dl >> (4 * i)) & 15;
   }
 
+  /** Fruit delivered across every crate, finished ones included. */
   private gotTotal() {
     let n = 0;
-    for (let k = 0; k < this.L.capacity.length; k++) n += this.got(k);
+    for (let i = 0; i < this.L.stationCell.length; i++) {
+      const finished = Math.min((this.s.sq >> (3 * i)) & 7, this.L.stationColors[i].length);
+      n += finished * CRATE_CAP + this.got(i);
+    }
     return n;
   }
 
@@ -1077,8 +1081,9 @@ export class SnackyEngine {
     const need: number[] = Array(8).fill(0);
     for (let i = 0; i < L.stationCell.length; i++) {
       const k = activeColor(L, this.s, i);
-      if (k >= 0) need[k] = L.capacity[k] - this.got(k) - this.s.cars.filter((c) => c === k).length;
+      if (k >= 0) need[k] += CRATE_CAP - this.got(i);
     }
+    for (const c of this.s.cars) need[c]--;
     for (let i = 0; i < L.fruitColor.length; i++) if (mask & (1 << i)) need[L.fruitColor[i]]--;
     const pool: number[] = [];
     need.forEach((n, k) => {
@@ -1406,7 +1411,7 @@ export class SnackyEngine {
       const up = this.upcomingColors(i);
       const stacked = a >= 0.35 && up.length > 0;
       if (stacked) this.drawCrateStack(this.L.stationCell[i], up);
-      this.drawCrate(this.L.stationCell[i], k, this.got(k), a >= 0.35 ? 1 : (a / 0.35) * pop, 1, !stacked);
+      this.drawCrate(this.L.stationCell[i], k, this.got(i), a >= 0.35 ? 1 : (a / 0.35) * pop, 1, !stacked);
     }
     for (const c of this.leaving) {
       const u = c.t / 0.7;
