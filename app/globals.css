@@ -220,27 +220,21 @@ em {
   letter-spacing: 0;
 }
 
-/* Hero: video sits between the headline and the stats, so the face is not cropped over the text. */
+/* Desktop hero: full-bleed video, copy sits on the faded bottom edge (matches the live shop). */
 .hero {
   position: relative;
-  display: grid;
-  grid-template-columns: minmax(280px, 400px) minmax(0, 1fr) auto;
-  align-items: center;
-  column-gap: 36px;
-  padding: 20px 48px 32px;
-  background: #f3f3f3;
+  height: clamp(600px, 74vh, 820px);
+  overflow: hidden;
+  background: var(--mist);
 }
 
 .hero__video--desktop {
-  position: relative;
-  grid-column: 2;
-  grid-row: 1;
+  position: absolute;
+  inset: 0;
   width: 100%;
-  height: auto;
-  max-height: min(620px, 70vh);
-  aspect-ratio: 16 / 9;
-  object-fit: contain;
-  object-position: center center;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 18%;
 }
 
 .hero__video--mobile {
@@ -248,25 +242,28 @@ em {
 }
 
 .hero__fade {
-  display: none;
+  position: absolute;
+  inset: auto 0 0;
+  height: 42%;
+  background: linear-gradient(to bottom, rgba(232, 240, 240, 0), var(--mist));
 }
 
 .hero__content {
-  display: contents;
+  position: relative;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  padding-bottom: 56px;
 }
 
 .hero__text {
-  grid-column: 1;
-  grid-row: 1;
-  align-self: center;
-  max-width: 400px;
+  max-width: 420px;
 }
 
 .hero__stats {
-  grid-column: 3;
-  grid-row: 1;
-  align-self: center;
-  justify-self: end;
+  justify-self: auto;
 }
 
 .hero__heading {
@@ -1042,29 +1039,7 @@ em {
   }
 
   .hero {
-    grid-template-columns: 1fr 1fr;
-    column-gap: 24px;
-    row-gap: 8px;
-    padding: 12px 24px 24px;
-  }
-
-  .hero__video--desktop {
-    grid-column: 1 / -1;
-    grid-row: 1;
-    max-height: 440px;
-  }
-
-  .hero__text {
-    grid-column: 1;
-    grid-row: 2;
-    max-width: none;
-  }
-
-  .hero__stats {
-    grid-column: 2;
-    grid-row: 2;
-    align-self: end;
-    justify-self: end;
+    height: clamp(520px, 70vh, 640px);
   }
 }
 

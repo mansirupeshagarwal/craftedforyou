@@ -2,13 +2,19 @@ import Link from "next/link";
 import { heroStats } from "@/lib/content";
 import { ScanIcon } from "./Icons";
 
-export default function Hero() {
+type HeroProps = {
+  /** Video and poster for both breakpoints. Defaults to the homepage clip. */
+  video?: string;
+  poster?: string;
+};
+
+export default function Hero({ video = "/images/hero-desktop.mp4", poster = "/images/hero-desktop.jpg" }: HeroProps) {
   return (
     <section className="hero" aria-label="Unlock your skin potential">
       <video
         className="hero__video hero__video--desktop"
-        src="/images/hero-desktop.mp4"
-        poster="/images/hero-desktop.jpg"
+        src={video}
+        poster={poster}
         autoPlay
         muted
         loop
@@ -16,8 +22,8 @@ export default function Hero() {
       />
       <video
         className="hero__video hero__video--mobile"
-        src="/images/hero-mobile.mp4"
-        poster="/images/hero-mobile.jpg"
+        src={video}
+        poster={poster}
         autoPlay
         muted
         loop
