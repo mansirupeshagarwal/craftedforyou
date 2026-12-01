@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BOARD_COST, SnackyEngine, useMaze, type Phase, type Summary } from "@/lib/snacky/engine";
+import { boosterAt, earnRewards, starsTowardReward, totalStars, STARS_PER_REWARD, type Booster, type Earned } from "@/lib/snacky/rewards";
+import StarMeter from "./StarMeter";
 
 type View = Phase | "levels";
 
@@ -14,6 +16,8 @@ interface Progress {
   shuffles: number;
   /** Undo charges. Earned like shuffles: one per first 3-star clear, and each press uses one. */
   undos: number;
+  /** Star rewards already paid: one per 9 stars. */
+  starRewards: number;
 }
 
 /** The complex set is the main game. ?maze=standard plays the original 100 levels, with its own saved progress. */
@@ -21,7 +25,7 @@ const standardMaze = () => typeof window !== "undefined" && new URLSearchParams(
 const OLD_KEY = "snacky-dash:maze:v3";
 const storageKey = () => (standardMaze() ? OLD_KEY : "snacky-dash:complex:v1");
 const START_COINS = 0;
-const EMPTY: Progress = { unlocked: 1, stars: {}, eaten: 0, coins: START_COINS, shuffles: 0, undos: 0 };
+const EMPTY: Progress = { unlocked: 1, stars: {}, eaten: 0, coins: START_COINS, shuffles: 0, undos: 0, starRewards: 0 };
 
 /** Coins paid for finishing a level, whatever the stars: a base plus a bonus per star. */
 const coinsFor = (stars: number) => 10 + 10 * stars;
@@ -49,6 +53,7 @@ function loadProgress(): Progress {
       coins: p.coins === undefined ? START_COINS : Math.max(0, Number(p.coins) || 0),
       shuffles: Math.max(0, Number(p.shuffles) || 0),
       undos: Math.max(0, Number(p.undos) || 0),
+      starRewards: Math.max(0, Number(p.starRewards) || 0),
     };
   } catch {
     return EMPTY;
@@ -100,6 +105,8 @@ export default function SnackyGame() {
   const [progress, setProgress] = useState<Progress>(EMPTY);
   const [muted, setMuted] = useState(false);
   const [undoLeft, setUndoLeft] = useState(0);
+  /** What the level just cleared paid out, shown on the cleared screen. */
+  const [reward, setReward] = useState<Earned | null>(null);
 
   const setView = useCallback((v: View) => {
     viewRef.current = v;
@@ -136,17 +143,19 @@ export default function SnackyGame() {
       }
       if (phase === "complete") {
         const p = progressRef.current;
-        const prev = p.stars[s.level] ?? 0;
-        // Every finished round pays coins. A level's first 3-star clear also pays one shuffle.
-        const earned = s.stars === 3 && prev < 3;
+        // Every finished round pays coins. Boosters only come from stars: a level's first 3-star clear pays a
+        // Shuffle and an Undo, and every 9 stars in total pays one more (see lib/snacky/rewards.ts).
+        const { stars, earned } = earnRewards(p.stars, p.starRewards, s.level, s.stars);
         updateProgress({
           unlocked: Math.max(p.unlocked, s.level + 1),
-          stars: { ...p.stars, [s.level]: Math.max(prev, s.stars) },
+          stars,
           eaten: p.eaten + s.newEaten,
           coins: p.coins + coinsFor(s.stars) + s.newCrates * COINS_PER_CRATE,
-          shuffles: p.shuffles + (earned ? 1 : 0),
-          undos: p.undos + (earned ? 1 : 0),
+          shuffles: p.shuffles + earned.shuffles,
+          undos: p.undos + earned.undos,
+          starRewards: earned.claimed,
         });
+        setReward(earned);
         engineRef.current?.markPaid();
       }
       setSummary(s);
@@ -331,7 +340,9 @@ export default function SnackyGame() {
   };
 
   const levelCount = Math.max(12, Math.ceil((progress.unlocked + 3) / 4) * 4);
-  const totalStars = Object.values(progress.stars).reduce((a, b) => a + b, 0);
+  const starTotal = totalStars(progress.stars);
+  const meter = starsTowardReward(starTotal, progress.starRewards);
+  const nextBooster: Booster = boosterAt(progress.starRewards + 1);
 
   return (
     <div className="sd-page">
@@ -393,8 +404,9 @@ export default function SnackyGame() {
             <div className="sd-stats">
               <span>🪙 {progress.coins}</span>
               <span>🍎 {progress.eaten} eaten</span>
-              <span>★ {totalStars}</span>
+              <span>★ {starTotal}</span>
             </div>
+            <StarMeter filled={meter} next={nextBooster} waiting />
             <p className="sd-help">
               <b>Swipe</b> or <b>arrows</b> to dash until you hit something
               <br />
@@ -411,6 +423,7 @@ export default function SnackyGame() {
         {view === "levels" && (
           <div className="sd-overlay sd-overlay--top">
             <h2 className="sd-h2">Pick a level</h2>
+            <StarMeter filled={meter} next={nextBooster} waiting compact />
             <div className="sd-grid">
               {Array.from({ length: levelCount }, (_, i) => i + 1).map((n) => {
                 const open = n <= progress.unlocked;
@@ -475,6 +488,29 @@ export default function SnackyGame() {
               🍎 {summary.eaten}/{summary.total} · 🧺 {summary.delivered} delivered
             </p>
             <p className="sd-sub">+{coinsFor(summary.stars)} 🪙</p>
+            {reward && (reward.clear || reward.milestones.length > 0) && (
+              <div className="sd-reward" role="status">
+                <div className="sd-reward__title">🎁 You earned a booster!</div>
+                {reward.clear && (
+                  <p className="sd-reward__line">
+                    First 3★ clear: <b>+1 🔀 Shuffle</b> and <b>+1 ↩︎ Undo</b>
+                  </p>
+                )}
+                {reward.milestones.map((b, i) => (
+                  <p className="sd-reward__line" key={i}>
+                    {STARS_PER_REWARD} stars reached: <b>{b === "shuffle" ? "+1 🔀 Shuffle" : "+1 ↩︎ Undo"}</b>
+                  </p>
+                ))}
+              </div>
+            )}
+            {reward && (
+              <StarMeter
+                filled={reward.after}
+                fresh={Math.max(0, reward.after - reward.before)}
+                next={boosterAt(reward.claimed + (reward.after >= STARS_PER_REWARD ? 0 : 1))}
+                compact
+              />
+            )}
             <button className="sd-btn sd-btn--main" onClick={() => play(summary.level + 1)} autoFocus>
               Next level →
             </button>

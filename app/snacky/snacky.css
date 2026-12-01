@@ -315,3 +315,163 @@
     transition: none;
   }
 }
+
+/* ---- Star meter: nine stars lead to a gift box. Every 9 stars pays a free Shuffle or Undo. ---- */
+.sd-meter {
+  width: min(320px, 100%);
+  padding: 10px 12px 8px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 2px solid rgba(255, 213, 74, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sd-meter--compact {
+  padding: 6px 10px 5px;
+  gap: 3px;
+}
+
+.sd-meter__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+}
+
+.sd-meter__star {
+  font-size: 22px;
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.22);
+  transition: color 0.2s;
+}
+
+.sd-meter--compact .sd-meter__star {
+  font-size: 17px;
+}
+
+.sd-meter__star.on {
+  color: #ffd54a;
+  text-shadow: 0 0 8px rgba(255, 213, 74, 0.7), 0 2px 0 #c98a00;
+}
+
+/* A star that was just earned starts hidden, then pops in. */
+.sd-meter__star.new {
+  animation: sd-star-pop 0.55s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+
+.sd-meter__line {
+  flex: 1;
+  min-width: 6px;
+  height: 0;
+  border-top: 3px dotted rgba(255, 255, 255, 0.35);
+}
+
+.sd-meter__gift {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  font-size: 24px;
+  background: radial-gradient(circle at 35% 30%, #ff9ec4, #e0457b);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.3);
+}
+
+.sd-meter--compact .sd-meter__gift {
+  width: 32px;
+  height: 32px;
+  font-size: 19px;
+}
+
+.sd-meter--full .sd-meter__gift {
+  background: radial-gradient(circle at 35% 30%, #ffe27a, #ff9a1f);
+  box-shadow: 0 0 0 4px rgba(255, 213, 74, 0.35), 0 0 18px rgba(255, 213, 74, 0.9);
+  animation: sd-gift-bounce 0.9s ease-in-out infinite;
+}
+
+.sd-meter__label {
+  font-size: 13px;
+  font-weight: 800;
+  color: #fff;
+}
+
+.sd-meter--compact .sd-meter__label {
+  font-size: 12px;
+}
+
+.sd-meter--full .sd-meter__label {
+  color: #ffd54a;
+}
+
+/* Boosters just earned, shown on the cleared screen. */
+.sd-reward {
+  width: min(320px, 100%);
+  padding: 10px 14px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, rgba(255, 213, 74, 0.3), rgba(255, 93, 143, 0.3));
+  border: 2px solid #ffd54a;
+  box-shadow: 0 0 22px rgba(255, 213, 74, 0.45);
+  animation: sd-reward-in 0.6s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+}
+
+.sd-reward__title {
+  font-size: 17px;
+  font-weight: 900;
+  color: #ffd54a;
+}
+
+.sd-reward__line {
+  margin: 4px 0 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.sd-reward__line b {
+  color: #fff;
+  background: rgba(0, 0, 0, 0.25);
+  padding: 1px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+@keyframes sd-star-pop {
+  0% {
+    transform: scale(0.2) rotate(-40deg);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1) rotate(0);
+    opacity: 1;
+  }
+}
+
+@keyframes sd-gift-bounce {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-4px) scale(1.1);
+  }
+}
+
+@keyframes sd-reward-in {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sd-meter__star.new,
+  .sd-meter--full .sd-meter__gift,
+  .sd-reward {
+    animation: none;
+  }
+}
