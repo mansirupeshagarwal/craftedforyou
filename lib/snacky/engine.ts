@@ -280,7 +280,7 @@ export class SnackyEngine {
     this.delivered = 0;
     this.paidCrates = 0;
     this.paidEaten = 0;
-    this.undoStack = [];
+    this.clearUndo(); // also tells the UI, so the button greys out instead of staying lit with nothing to undo
     this.particles = [];
     this.leaving = [];
     this.appear = this.L.stationCell.map(() => 9);
@@ -454,9 +454,9 @@ export class SnackyEngine {
     this.notifyUndo();
   }
 
-  /** Can undo right now: the train is at rest on the field or on the failed screen, and there is a swipe to take back. */
+  /** Can undo right now: on the field or on the failed screen, with a swipe to take back. Works mid-slide too. */
   get canUndo() {
-    return (this.phase === "playing" || this.phase === "crashed") && !this.sliding && this.undoStack.length > 0;
+    return (this.phase === "playing" || this.phase === "crashed") && this.undoStack.length > 0;
   }
 
   /**
@@ -477,6 +477,8 @@ export class SnackyEngine {
     this.particles = [];
     this.leaving = [];
     this.crateShake.clear();
+    // Cancel any slide in progress and any swipe waiting behind it: the train is back at rest.
+    this.sliding = false;
     this.queued = -1;
     this.stuck = false;
     this.stopping = false;
