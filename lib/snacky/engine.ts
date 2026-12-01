@@ -674,13 +674,61 @@ export class SnackyEngine {
     return { x: this.ox + (x + 0.5) * this.cs, y: this.oy + (y + 0.5) * this.cs };
   }
 
+  /** Grass blades drawn once into an offscreen canvas, so the lawn has texture without costing time every frame. */
+  private grassTex: HTMLCanvasElement | null = null;
+  private grassKey = "";
+
+  private buildGrassTexture() {
+    if (typeof document === "undefined") return null;
+    const key = `${this.W}x${this.H}@${this.dpr}`;
+    if (this.grassTex && this.grassKey === key) return this.grassTex;
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(this.W * this.dpr));
+    c.height = Math.max(1, Math.round(this.H * this.dpr));
+    const g = c.getContext("2d");
+    if (!g) return null;
+    g.scale(this.dpr, this.dpr);
+    // A fixed seed, so the lawn looks the same every time and never flickers.
+    let seed = 20261201;
+    const r = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    g.lineCap = "round";
+    g.lineWidth = 1.3;
+    const blades = Math.round((this.W * this.H) / 70);
+    for (let i = 0; i < blades; i++) {
+      const x = r() * this.W;
+      const y = r() * this.H;
+      const len = 4 + r() * 7;
+      const lean = (r() - 0.5) * 5;
+      const roll = r();
+      g.strokeStyle = roll < 0.45 ? "rgba(235,255,150,0.30)" : roll < 0.9 ? "rgba(15,85,20,0.26)" : "rgba(255,255,255,0.14)";
+      g.beginPath();
+      g.moveTo(x, y);
+      g.quadraticCurveTo(x + lean * 0.3, y - len * 0.6, x + lean, y - len);
+      g.stroke();
+    }
+    this.grassTex = c;
+    this.grassKey = key;
+    return c;
+  }
+
   private drawGrass() {
     const { ctx, W, H } = this;
     const g = ctx.createRadialGradient(W / 2, H * 0.45, W * 0.1, W / 2, H * 0.45, Math.max(W, H) * 0.8);
-    g.addColorStop(0, "#8fe05a");
-    g.addColorStop(0.6, "#6cc23e");
-    g.addColorStop(1, "#4a9a2a");
+    g.addColorStop(0, "#9aea5c");
+    g.addColorStop(0.55, "#74cc3a");
+    g.addColorStop(1, "#4b9d26");
     ctx.fillStyle = g;
+    ctx.fillRect(-20, -20, W + 40, H + 40);
+    const tex = this.buildGrassTexture();
+    if (tex) ctx.drawImage(tex, 0, 0, W, H);
+    // soft vignette so the lawn frames the maze
+    const v = ctx.createRadialGradient(W / 2, H * 0.5, Math.min(W, H) * 0.45, W / 2, H * 0.5, Math.max(W, H) * 0.75);
+    v.addColorStop(0, "rgba(0,40,0,0)");
+    v.addColorStop(1, "rgba(0,40,0,0.3)");
+    ctx.fillStyle = v;
     ctx.fillRect(-20, -20, W + 40, H + 40);
   }
 
@@ -692,6 +740,11 @@ export class SnackyEngine {
       const p = this.center(c);
       const w = cs * 0.96;
       const h = cs * 0.8;
+      // soft drop shadow
+      ctx.fillStyle = "rgba(0,0,0,0.3)";
+      ctx.beginPath();
+      ctx.roundRect(p.x - w / 2 + cs * 0.02, p.y - h / 2 + cs * 0.08, w, h, cs * 0.06);
+      ctx.fill();
       // three planks
       for (let i = 0; i < 3; i++) {
         const py = p.y - h / 2 + (i * h) / 3;
@@ -701,6 +754,13 @@ export class SnackyEngine {
         ctx.fill();
         ctx.strokeStyle = "#4a2a10";
         ctx.lineWidth = Math.max(1, cs * 0.035);
+        ctx.stroke();
+        // lit top edge of the plank
+        ctx.strokeStyle = "rgba(255,235,190,0.45)";
+        ctx.lineWidth = Math.max(1, cs * 0.03);
+        ctx.beginPath();
+        ctx.moveTo(p.x - w / 2 + cs * 0.06, py + cs * 0.035);
+        ctx.lineTo(p.x + w / 2 - cs * 0.06, py + cs * 0.035);
         ctx.stroke();
       }
       // price tag
@@ -974,11 +1034,16 @@ export class SnackyEngine {
     const cy = (c: number) => oy + (Math.floor(c / cols) + 0.5) * cs;
     const floor = (c: number) => !wall[c];
 
-    // soft shadow border, then asphalt
-    for (const [width, color] of [
-      [cs * 0.92, "#2f5f22"],
-      [cs * 0.74, "#3f434c"],
+    // Raised candy look: a drop shadow on the grass, the hedge border, a lit asphalt rim, then the asphalt.
+    // Each pass is opaque and shifted a little, so overlapping pieces never darken each other.
+    for (const [width, color, dy] of [
+      [cs * 0.92, "#3a7326", cs * 0.07],
+      [cs * 0.92, "#2f5f22", 0],
+      [cs * 0.74, "#5a606b", -cs * 0.015],
+      [cs * 0.7, "#3f434c", cs * 0.01],
     ] as const) {
+      ctx.save();
+      ctx.translate(0, dy);
       ctx.strokeStyle = color;
       ctx.lineWidth = width;
       ctx.lineCap = "round";
@@ -1007,6 +1072,7 @@ export class SnackyEngine {
           ctx.fillRect(cx(c), cy(c), cs, cs);
         }
       }
+      ctx.restore();
     }
   }
 
@@ -1016,9 +1082,9 @@ export class SnackyEngine {
     const col = PALETTE[k];
     if (ring) {
       // soft ground shadow only, no outline
-      ctx.fillStyle = "rgba(0,0,0,0.32)";
+      ctx.fillStyle = "rgba(0,0,0,0.4)";
       ctx.beginPath();
-      ctx.ellipse(x + r * 0.05, y + r * 0.82, r * 0.78, r * 0.26, 0, 0, Math.PI * 2);
+      ctx.ellipse(x + r * 0.06, y + r * 0.84, r * 0.82, r * 0.28, 0, 0, Math.PI * 2);
       ctx.fill();
     }
     void col;
@@ -1068,12 +1134,28 @@ export class SnackyEngine {
     ctx.stroke();
   }
 
+  /** Candy gloss: a soft highlight, a crisp dot, and a faint bounce of light along the lower edge. */
   private shine(x: number, y: number, r: number) {
     const { ctx } = this;
-    ctx.fillStyle = "rgba(255,255,255,0.65)";
+    const hx = x - r * 0.38;
+    const hy = y - r * 0.42;
+    const g = ctx.createRadialGradient(hx, hy, 0, hx, hy, r * 0.36);
+    g.addColorStop(0, "rgba(255,255,255,0.95)");
+    g.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.ellipse(x - r * 0.38, y - r * 0.4, r * 0.2, r * 0.13, -0.7, 0, Math.PI * 2);
+    ctx.ellipse(hx, hy, r * 0.32, r * 0.21, -0.7, 0, Math.PI * 2);
     ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,0.9)";
+    ctx.beginPath();
+    ctx.arc(x - r * 0.1, y - r * 0.62, r * 0.055, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.22)";
+    ctx.lineWidth = r * 0.1;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.arc(x, y + r * 0.05, r * 0.68, Math.PI * 0.22, Math.PI * 0.68);
+    ctx.stroke();
   }
 
   /** One fruit per color: 0 orange, 1 blueberry, 2 apple, 3 pear, 4 strawberry, 5 lemon. */
