@@ -255,9 +255,31 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
             </div>
           </section>
 
-          <section className="dp-block dp-block--uses">
-            <h2>Uses now</h2>
-            <p className="dp-note">{patient.usesNote}</p>
+          <section className="dp-block dp-block--profile">
+            <h2>Profile</h2>
+            <div className="dp-profile">
+              <div className="dp-age">
+                <span>Age</span>
+                <strong>{patient.ageBand}</strong>
+              </div>
+              <div className="dp-flags">
+                <label className={state.under18 ? "on" : ""}>
+                  <input type="checkbox" checked={state.under18} onChange={(e) => update({ under18: e.target.checked })} />
+                  Under 18
+                </label>
+                {patient.sex === "Female" ? (
+                  <label className={state.pregnant ? "on" : ""}>
+                    <input type="checkbox" checked={state.pregnant} onChange={(e) => update({ pregnant: e.target.checked })} />
+                    Pregnant or breastfeeding
+                  </label>
+                ) : null}
+              </div>
+            </div>
+            {state.under18 || state.pregnant ? (
+              <p className="dp-warn">Under 18, pregnant or breastfeeding: no adapalene, tretinoin, triple cream, doxycycline, isotretinoin, spironolactone or tranexamic acid unless you decide for this person.</p>
+            ) : null}
+            <h3>Current routine</h3>
+            {patient.usesNote ? <p className="dp-note">{patient.usesNote}</p> : null}
             <div className="dp-uses">
               {patient.usesNow.map((item) => (
                 <label key={item.id}>
@@ -288,8 +310,6 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
                 ))}
               </select>
             </div>
-            <p>{patient.firstSort}</p>
-            {patient.firstSort.includes(currentCase.firstNote) ? null : <p>{currentCase.firstNote}</p>}
             <ul className="dp-meds">
               {CASE_MEDICINES[state.caseId].map((id) => {
                 const med = medicineById(id)!;
@@ -324,14 +344,6 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
               onChange={(e) => update({ extraMed: e.target.value })}
               placeholder="Add another medicine, strength and directions"
             />
-            <div className="dp-flags">
-              <label>
-                <input type="checkbox" checked={state.under18} onChange={(e) => update({ under18: e.target.checked })} /> Under 18
-              </label>
-              <label>
-                <input type="checkbox" checked={state.pregnant} onChange={(e) => update({ pregnant: e.target.checked })} /> Pregnant or breastfeeding
-              </label>
-            </div>
             {state.under18 || state.pregnant ? (
               <p className="dp-warn">Under 18, pregnant or breastfeeding: no adapalene, tretinoin, triple cream, doxycycline, isotretinoin, spironolactone or tranexamic acid unless you decide for this person.</p>
             ) : null}
@@ -358,36 +370,55 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
           <section className="dp-sheet dp-block dp-block--sheet">
             <h2>Prescription sheet</h2>
             <div className="dp-sheet__fields">
-              <input value={state.doctorName} onChange={(e) => update({ doctorName: e.target.value })} placeholder="Doctor name" />
-              <input value={state.regNo} onChange={(e) => update({ regNo: e.target.value })} placeholder="Registration number" />
-              <input type="date" value={state.date} onChange={(e) => update({ date: e.target.value })} />
+              <label>
+                Doctor
+                <input value={state.doctorName} onChange={(e) => update({ doctorName: e.target.value })} placeholder="Doctor name" />
+              </label>
+              <label>
+                Registration number
+                <input value={state.regNo} onChange={(e) => update({ regNo: e.target.value })} placeholder="Registration number" />
+              </label>
+              <label>
+                Date
+                <input type="date" value={state.date} onChange={(e) => update({ date: e.target.value })} />
+              </label>
             </div>
-            <textarea value={state.note} onChange={(e) => update({ note: e.target.value })} placeholder="Note to patient" />
+            <label className="dp-sheet__note">
+              Note to patient
+              <textarea value={state.note} onChange={(e) => update({ note: e.target.value })} placeholder="Optional note" />
+            </label>
 
             <article className="dp-paper" id="rx-print">
               <header>
                 <strong>{state.doctorName || "Doctor name"}</strong>
                 <span>Reg. no. {state.regNo || "________"}</span>
               </header>
-              <p>
-                {patient.name}, {patient.sex.toLowerCase()}, {patient.ageBand}
-                <span>{todayLabel()}</span>
-              </p>
-              <p>{currentCase.label}</p>
-              <p className="dp-rxmark">℞</p>
-              {state.selectedMeds.length === 0 && !state.extraMed ? <p>No prescription medicine.</p> : null}
-              <ul>
-                {state.selectedMeds.map((id) => {
-                  const med = medicineById(id)!;
-                  const dose = state.doses[id];
-                  return (
-                    <li key={id}>
-                      {med.name} {dose || med.strength}. {med.directions}
-                    </li>
-                  );
-                })}
-                {state.extraMed ? <li>{state.extraMed}</li> : null}
-              </ul>
+              <div className="dp-paper__who">
+                <p>
+                  {patient.name}, {patient.sex.toLowerCase()}, {patient.ageBand}
+                </p>
+                <p>{todayLabel()}</p>
+              </div>
+              <p className="dp-paper__case">{currentCase.label}</p>
+              <div className="dp-paper__rx">
+                <p className="dp-rxmark">℞</p>
+                {state.selectedMeds.length === 0 && !state.extraMed ? <p>No prescription medicine.</p> : null}
+                <ul>
+                  {state.selectedMeds.map((id) => {
+                    const med = medicineById(id)!;
+                    const dose = state.doses[id];
+                    return (
+                      <li key={id}>
+                        <strong>
+                          {med.name} {dose || med.strength}
+                        </strong>
+                        <span>{med.directions}</span>
+                      </li>
+                    );
+                  })}
+                  {state.extraMed ? <li>{state.extraMed}</li> : null}
+                </ul>
+              </div>
               <div className="dp-paper__cols">
                 <div>
                   <strong>Morning</strong>
@@ -398,7 +429,8 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
                         const product = PRODUCTS[item.productId];
                         return (
                           <li key={item.productId}>
-                            <a href={amazonProductUrl(product.asin)}>{product.brand} {product.name}</a>
+                            <a href={amazonProductUrl(product.asin)}>{product.name}</a>
+                            <span>{product.brand}</span>
                             <small>{amazonProductUrl(product.asin).replace("https://www.", "")}</small>
                           </li>
                         );
@@ -414,7 +446,8 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
                         const product = PRODUCTS[item.productId];
                         return (
                           <li key={`n-${item.productId}`}>
-                            <a href={amazonProductUrl(product.asin)}>{product.brand} {product.name}</a>
+                            <a href={amazonProductUrl(product.asin)}>{product.name}</a>
+                            <span>{product.brand}</span>
                             <small>{amazonProductUrl(product.asin).replace("https://www.", "")}</small>
                           </li>
                         );
@@ -422,15 +455,17 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
                   </ol>
                 </div>
               </div>
-              <a href={cartHref}>Add all to Amazon cart</a>
-              {state.note ? <p>Note: {state.note}</p> : null}
+              <a className="dp-paper__cart" href={cartHref}>
+                Add all to Amazon cart
+              </a>
+              {state.note ? <p className="dp-paper__note">Note: {state.note}</p> : null}
               <div className="dp-sign">
-                <span>Signature:</span>
-                {state.signature ? <img src={state.signature} alt="Signature" /> : null}
+                <span>Signature</span>
+                {state.signature ? <img src={state.signature} alt="Signature" /> : <em>Not signed yet</em>}
               </div>
             </article>
 
-            <p className="dp-signlabel">Sign here</p>
+            <p className="dp-signlabel">Sign in the box</p>
             <canvas
               ref={canvasRef}
               className="dp-canvas"
@@ -449,7 +484,7 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
               <button className="dp-download" onClick={downloadPdf} disabled={Boolean(block)}>
                 Download PDF
               </button>
-              {block ? <span>{block}</span> : savedNote ? <span>{savedNote}</span> : null}
+              {block ? <p className="dp-hint">{block}</p> : savedNote ? <p className="dp-hint">{savedNote}</p> : null}
             </div>
           </section>
         </>

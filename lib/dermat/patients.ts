@@ -16,7 +16,7 @@ async function readLocalPatients() {
 }
 
 async function readBlobPatients() {
-  const blob = await get(BLOB_PATH, { access: "private" });
+  const blob = await get(BLOB_PATH, { access: "private", useCache: false });
   if (!blob || blob.statusCode !== 200 || !blob.stream) return [];
   const raw = await new Response(blob.stream).text();
   return JSON.parse(raw) as Patient[];
