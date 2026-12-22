@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { HomeIcon } from "@/components/Icons";
 import {
   CASE_MEDICINES,
   CASES,
@@ -207,7 +208,8 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
     <main className="dp-patient">
       <header className="dp-bar">
         <Link href="/dermat" className="dp-homebtn">
-          ⌂ Home
+          <HomeIcon />
+          Home
         </Link>
         <img src="/images/logo.png" alt="Crafted for You" className="dp-logo" />
         <div className="dp-tabs">
@@ -229,10 +231,10 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
               <p className="dp-meta">
                 {patient.sex}, {patient.ageBand}, {patient.skinType}. Scanned {patient.scanned}.
               </p>
-              <a className="dp-phone" href={`https://wa.me/${patient.phoneDigits}`}>
+              <a className="dp-phone" href={`https://wa.me/${patient.phoneDigits}`} target="_blank" rel="noopener noreferrer">
                 {patient.phone}
               </a>
-              <a className="dp-wa" href={`https://wa.me/${patient.phoneDigits}`}>
+              <a className="dp-wa" href={`https://wa.me/${patient.phoneDigits}`} target="_blank" rel="noopener noreferrer">
                 WhatsApp chat
               </a>
               <div className="dp-scores">

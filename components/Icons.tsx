@@ -61,6 +61,14 @@ export const ArrowUpRight = ({ size = 14 }: IconProps) => (
   </svg>
 );
 
+export const HomeIcon = ({ size = 16 }: IconProps) => (
+  <svg {...base(size)}>
+    <path d="M4 11.5 12 4l8 7.5" />
+    <path d="M6.5 10.5V20h11V10.5" />
+    <path d="M10 20v-5h4v5" />
+  </svg>
+);
+
 export const ChevronLeft = ({ size = 16 }: IconProps) => (
   <svg {...base(size)}>
     <path d="m15 18-6-6 6-6" />
