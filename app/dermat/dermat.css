@@ -45,6 +45,12 @@
 .dp-login input,
 .dp-call input,
 .dp-uses input,
+.dp-history textarea,
+.dp-prompt input[type="text"],
+.dp-prompt input:not([type="checkbox"]),
+.dp-rxline input,
+.dp-private input,
+.dp-private textarea,
 .dp-sheet input,
 .dp-sheet textarea,
 .dp-extra,
@@ -62,7 +68,8 @@
 .dp-save,
 .dp-cart,
 .dp-wa,
-.dp-download {
+.dp-download,
+.dp-compare__head button {
   border: 0;
   border-radius: 999px;
   padding: 12px 18px;
@@ -203,12 +210,52 @@
   color: #5b5870;
 }
 
-.dp-age strong {
+.dp-age input {
   display: block;
+  width: 100%;
   margin-top: 4px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  font: inherit;
   font-size: 28px;
+  font-weight: 700;
   line-height: 1.15;
   color: #3d348b;
+}
+
+.dp-age input::placeholder {
+  color: #9a96ad;
+  font-weight: 600;
+}
+
+.dp-age input:focus {
+  outline: none;
+}
+
+.dp-flags label:has(input:disabled) {
+  cursor: default;
+}
+
+.dp-history {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.dp-history label {
+  display: grid;
+  gap: 6px;
+}
+
+.dp-history span {
+  font-weight: 700;
+}
+
+.dp-history textarea {
+  min-height: 72px;
+  resize: vertical;
 }
 
 .dp-block--rx {
@@ -231,6 +278,21 @@
   display: grid;
   grid-template-columns: 280px 1fr;
   gap: 20px;
+}
+
+.dp-facewrap {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+
+.dp-facebtn {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
 }
 
 .dp-face {
@@ -279,17 +341,36 @@
 }
 
 .dp-prompts {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
   gap: 8px;
   margin: 14px 0;
 }
 
-.dp-prompts p {
+.dp-prompt {
+  display: grid;
+  gap: 8px;
   background: #e4ddf3;
-  border-radius: 999px;
-  padding: 8px 12px;
-  font-size: 14px;
+  border-radius: 16px;
+  padding: 10px 12px;
+}
+
+.dp-prompt.on {
+  background: #d9f3e4;
+}
+
+.dp-prompt label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-weight: 700;
+}
+
+.dp-prompt input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  accent-color: #4d4db3;
+  flex: none;
 }
 
 .dp-call {
@@ -377,8 +458,7 @@
   text-align: left;
 }
 
-.dp-tick,
-.dp-routine button {
+.dp-tick {
   width: 32px;
   height: 32px;
   border-radius: 50%;
@@ -389,10 +469,28 @@
   flex: none;
 }
 
-.dp-meds .on .dp-tick,
-.dp-routine button.on {
+.dp-meds .on .dp-tick {
   background: #4d4db3;
   color: #fff;
+}
+
+.dp-check {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+}
+
+.dp-check input {
+  width: 22px;
+  height: 22px;
+  accent-color: #4d4db3;
+  cursor: pointer;
+}
+
+.dp-check input:disabled {
+  cursor: default;
 }
 
 .dp-meds small,
@@ -435,9 +533,186 @@
   color: #9f1239;
 }
 
+.dp-ask {
+  grid-column: 1 / -1;
+  background: #fff;
+  border: 2px solid transparent;
+  border-radius: 16px;
+  padding: 14px 16px;
+}
+
+.dp-ask > span {
+  display: block;
+  margin-bottom: 10px;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.dp-ask.on {
+  background: #fde8ea;
+  border-color: #c2414b;
+  color: #9f1239;
+}
+
+.dp-ask__opts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dp-flags .dp-ask__opts label {
+  position: relative;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 2px solid #d9d3ea;
+  border-radius: 999px;
+  font-size: 16px;
+  background: #fff;
+  color: #2c2a3a;
+}
+
+.dp-flags .dp-ask__opts input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.dp-flags .dp-ask__opts label.on {
+  background: #4d4db3;
+  border-color: #4d4db3;
+  color: #fff;
+}
+
+.dp-ask.on .dp-ask__opts label.on {
+  background: #c2414b;
+  border-color: #c2414b;
+  color: #fff;
+}
+
+.dp-flags .dp-ask__opts label:focus-within {
+  outline: 2px solid #4d4db3;
+  outline-offset: 2px;
+}
+
 .dp-block--profile .dp-warn {
   margin-top: 12px;
   font-weight: 600;
+}
+
+.dp-rxline {
+  display: grid;
+  grid-template-columns: 1.2fr 1.4fr 0.7fr;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.dp-rxline label,
+.dp-private label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.dp-warn--box {
+  margin-top: 12px;
+  padding: 12px 14px;
+  background: #fde8ea;
+  border-radius: 14px;
+  font-weight: 700;
+}
+
+.dp-private {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 14px;
+  background: #efeaf8;
+  border-radius: 16px;
+}
+
+.dp-private h3,
+.dp-private p {
+  margin: 0;
+}
+
+.dp-private p {
+  color: #5b5870;
+  font-size: 13px;
+}
+
+.dp-paper__warn {
+  margin-top: 10px;
+  padding: 10px 12px;
+  background: #fde8ea;
+  border-radius: 12px;
+  color: #9f1239;
+  font-weight: 700;
+}
+
+.dp-paper__warn p {
+  margin: 0 0 6px;
+}
+
+.dp-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgba(20, 22, 36, 0.72);
+  display: grid;
+  place-items: center;
+  padding: 18px;
+}
+
+.dp-compare,
+.dp-zoom {
+  width: min(920px, 100%);
+  max-height: 92vh;
+  overflow: auto;
+  background: #fff;
+  border-radius: 18px;
+  padding: 16px;
+}
+
+.dp-compare__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.dp-compare__head div {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dp-compare__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.dp-compare figure {
+  margin: 0;
+}
+
+.dp-compare img,
+.dp-zoom img {
+  width: 100%;
+  border-radius: 14px;
+}
+
+.dp-zoom__stage {
+  overflow: auto;
+  max-height: 74vh;
+}
+
+.dp-zoom img {
+  transform-origin: center top;
+  transition: transform 0.15s ease;
 }
 
 .dp-routine ul {
@@ -502,6 +777,14 @@
   padding: 22px;
   margin-top: 18px;
   line-height: 1.45;
+}
+
+.dp-paper__history {
+  margin: 8px 0 0;
+}
+
+.dp-paper__history p {
+  margin: 4px 0 0;
 }
 
 .dp-paper header,
@@ -710,10 +993,12 @@
   .dp-cards,
   .dp-hero,
   .dp-profile,
+  .dp-history,
   .dp-flags,
   .dp-routine,
   .dp-paper__cols,
   .dp-sheet__fields,
+  .dp-rxline,
   .dp-haut__grid {
     grid-template-columns: 1fr;
   }
@@ -725,6 +1010,10 @@
   .dp-haut article img {
     width: 104px;
     height: 132px;
+  }
+
+  .dp-haut article .dp-facebtn {
+    grid-row: 1 / span 2;
   }
 
   .dp-block {

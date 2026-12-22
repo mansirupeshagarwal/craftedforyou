@@ -50,6 +50,9 @@ export type Medicine = {
   route: "Application" | "Oral";
   needsDose?: boolean;
   doseHint?: string;
+  doseDefault: string;
+  frequencyDefault: string;
+  daysDefault: string;
 };
 
 export type Patient = {
@@ -79,33 +82,34 @@ export type Patient = {
   scores: Score[];
   noConcern: string;
   photo: string;
+  scans?: { label: string; photo: string }[];
 };
 
 export const CASES: { id: CaseId; label: string; firstNote: string; firstChoice?: string }[] = [
-  { id: "A1", label: "Acne, easy", firstNote: "Usually no prescription needed to start.", firstChoice: "adapalene" },
-  { id: "A2", label: "Acne, moderate", firstNote: "Guide’s first choice: adapalene + benzoyl peroxide gel.", firstChoice: "adapalene-bpo" },
-  { id: "A3", label: "Acne, doctor-led", firstNote: "Adapalene + benzoyl peroxide gel at night, with an oral antibiotic if needed.", firstChoice: "adapalene-bpo" },
-  { id: "P1", label: "Pigmentation, easy", firstNote: "Usually no prescription needed to start.", firstChoice: "azelaic" },
-  { id: "P2", label: "Pigmentation, moderate", firstNote: "Azelaic acid 20% cream, or triple cream if melasma is confirmed.", firstChoice: "azelaic" },
-  { id: "P3", label: "Pigmentation, doctor-led", firstNote: "Triple combination cream for about 8 weeks, then step down.", firstChoice: "triple" },
-  { id: "M1", label: "Acne marks, easy", firstNote: "Optional: adapalene 0.1% gel, or azelaic acid 20% cream.", firstChoice: "adapalene" },
-  { id: "M2", label: "Acne marks, moderate", firstNote: "Adapalene + benzoyl peroxide gel at night.", firstChoice: "adapalene-bpo" },
-  { id: "M3", label: "Acne marks, doctor-led", firstNote: "Adapalene + benzoyl peroxide gel. The 0.3% gel is the option for indented scars.", firstChoice: "adapalene-bpo" },
+  { id: "A1", label: "Mild acne", firstNote: "Usually no prescription needed to start.", firstChoice: "adapalene" },
+  { id: "A2", label: "Moderate acne", firstNote: "Guide’s first choice: adapalene + benzoyl peroxide gel.", firstChoice: "adapalene-bpo" },
+  { id: "A3", label: "Doctor-led acne", firstNote: "Adapalene + benzoyl peroxide gel at night, with an oral antibiotic if needed.", firstChoice: "adapalene-bpo" },
+  { id: "P1", label: "Mild pigmentation", firstNote: "Usually no prescription needed to start.", firstChoice: "azelaic" },
+  { id: "P2", label: "Moderate pigmentation", firstNote: "Azelaic acid 20% cream, or triple cream if melasma is confirmed.", firstChoice: "azelaic" },
+  { id: "P3", label: "Doctor-led pigmentation", firstNote: "Triple combination cream for about 8 weeks, then step down.", firstChoice: "triple" },
+  { id: "M1", label: "Mild acne marks", firstNote: "Optional: adapalene 0.1% gel, or azelaic acid 20% cream.", firstChoice: "adapalene" },
+  { id: "M2", label: "Moderate acne marks", firstNote: "Adapalene + benzoyl peroxide gel at night.", firstChoice: "adapalene-bpo" },
+  { id: "M3", label: "Doctor-led acne marks", firstNote: "Adapalene + benzoyl peroxide gel. The 0.3% gel is the option for indented scars.", firstChoice: "adapalene-bpo" },
 ];
 
 export const MEDICINES: Medicine[] = [
-  { id: "adapalene", name: "Adapalene gel", strength: "0.1%", directions: "Pea-sized amount at night. Alternate nights for the first 2 weeks.", route: "Application" },
-  { id: "bpo", name: "Benzoyl peroxide gel", strength: "2.5%", directions: "Once daily, usually evening.", route: "Application" },
-  { id: "adapalene-bpo", name: "Adapalene + benzoyl peroxide gel", strength: "0.1% + 2.5%", directions: "Thin layer at night.", route: "Application" },
-  { id: "adapalene-bpo-03", name: "Adapalene + benzoyl peroxide gel", strength: "0.3% + 2.5%", directions: "Thin layer at night. More irritating than 0.1%.", route: "Application" },
-  { id: "adapalene-clinda", name: "Adapalene + clindamycin gel", strength: "0.1% + 1%", directions: "At night, short course. Pair with benzoyl peroxide.", route: "Application" },
-  { id: "azelaic", name: "Azelaic acid cream", strength: "20%", directions: "Once daily for week 1, then twice daily.", route: "Application" },
-  { id: "triple", name: "Triple combination cream", strength: "4% + 0.05% + 0.01%", directions: "At night on the patches, about 8 weeks, then step down.", route: "Application" },
-  { id: "doxy", name: "Doxycycline", strength: "50–200 mg/day", directions: "Once daily, up to 12 weeks, always with a gel.", route: "Oral", needsDose: true, doseHint: "Exact daily dose, e.g. 100 mg" },
-  { id: "azithro", name: "Azithromycin", strength: "500 mg", directions: "3 times a week, up to 12 weeks, with a gel.", route: "Oral" },
-  { id: "isotretinoin", name: "Isotretinoin", strength: "10 mg or 20 mg capsules", directions: "With food. Dermatologist only.", route: "Oral", needsDose: true, doseHint: "Exact daily dose, e.g. 20 mg" },
-  { id: "spiro", name: "Spironolactone", strength: "50–100 mg/day", directions: "Once daily. Women only.", route: "Oral", needsDose: true, doseHint: "Exact daily dose, e.g. 50 mg" },
-  { id: "txa", name: "Tranexamic acid", strength: "250 mg", directions: "Twice daily, minimum 3 months.", route: "Oral" },
+  { id: "adapalene", name: "Adapalene gel", strength: "0.1%", directions: "Pea-sized amount at night. Alternate nights for the first 2 weeks.", route: "Application", doseDefault: "Pea-sized amount", frequencyDefault: "At night", daysDefault: "56" },
+  { id: "bpo", name: "Benzoyl peroxide gel", strength: "2.5%", directions: "Once daily, usually evening.", route: "Application", doseDefault: "Thin layer", frequencyDefault: "Once daily, evening", daysDefault: "56" },
+  { id: "adapalene-bpo", name: "Adapalene + benzoyl peroxide gel", strength: "0.1% + 2.5%", directions: "Thin layer at night.", route: "Application", doseDefault: "Thin layer", frequencyDefault: "At night", daysDefault: "56" },
+  { id: "adapalene-bpo-03", name: "Adapalene + benzoyl peroxide gel", strength: "0.3% + 2.5%", directions: "Thin layer at night. More irritating than 0.1%.", route: "Application", doseDefault: "Thin layer", frequencyDefault: "At night", daysDefault: "56" },
+  { id: "adapalene-clinda", name: "Adapalene + clindamycin gel", strength: "0.1% + 1%", directions: "At night, short course. Pair with benzoyl peroxide.", route: "Application", doseDefault: "Thin layer", frequencyDefault: "At night", daysDefault: "14" },
+  { id: "azelaic", name: "Azelaic acid cream", strength: "20%", directions: "Once daily for week 1, then twice daily.", route: "Application", doseDefault: "Thin layer", frequencyDefault: "Once daily, then twice daily", daysDefault: "56" },
+  { id: "triple", name: "Triple combination cream", strength: "4% + 0.05% + 0.01%", directions: "At night on the patches, about 8 weeks, then step down.", route: "Application", doseDefault: "Thin layer on the patches", frequencyDefault: "At night", daysDefault: "56" },
+  { id: "doxy", name: "Doxycycline", strength: "50–200 mg/day", directions: "Once daily, up to 12 weeks, always with a gel.", route: "Oral", needsDose: true, doseHint: "Exact daily dose, e.g. 100 mg", doseDefault: "", frequencyDefault: "Once daily", daysDefault: "84" },
+  { id: "azithro", name: "Azithromycin", strength: "500 mg", directions: "3 times a week, up to 12 weeks, with a gel.", route: "Oral", doseDefault: "500 mg", frequencyDefault: "3 times a week", daysDefault: "84" },
+  { id: "isotretinoin", name: "Isotretinoin", strength: "10 mg or 20 mg capsules", directions: "With food. Dermatologist only.", route: "Oral", needsDose: true, doseHint: "Exact daily dose, e.g. 20 mg", doseDefault: "", frequencyDefault: "Once daily with food", daysDefault: "" },
+  { id: "spiro", name: "Spironolactone", strength: "50–100 mg/day", directions: "Once daily. Women only.", route: "Oral", needsDose: true, doseHint: "Exact daily dose, e.g. 50 mg", doseDefault: "", frequencyDefault: "Once daily", daysDefault: "" },
+  { id: "txa", name: "Tranexamic acid", strength: "250 mg", directions: "Twice daily, minimum 3 months.", route: "Oral", doseDefault: "250 mg", frequencyDefault: "Twice daily", daysDefault: "90" },
 ];
 
 export const CASE_MEDICINES: Record<CaseId, string[]> = {
@@ -156,3 +160,40 @@ export function medicineById(id: string) {
 }
 
 export const PRESCRIPTION_GEL_IDS = ["adapalene", "bpo", "adapalene-bpo", "adapalene-bpo-03", "adapalene-clinda"];
+
+const RETINOID_IDS = ["adapalene", "adapalene-bpo", "adapalene-bpo-03", "adapalene-clinda", "triple", "isotretinoin"];
+const GLYCOLIC_PAUSE_IDS = ["adapalene", "bpo", "adapalene-bpo", "adapalene-bpo-03", "adapalene-clinda", "azelaic", "triple", "isotretinoin"];
+const SALICYLIC_PAUSE_IDS = ["bpo", "adapalene-bpo", "adapalene-bpo-03", "adapalene-clinda", "azelaic", "triple", "doxy", "azithro", "isotretinoin", "spiro", "txa"];
+
+export function medicineProductWarnings(selectedMeds: string[], productIds: ProductId[], routineText: string) {
+  const warnings: string[] = [];
+  const products = new Set(productIds);
+  const meds = new Set(selectedMeds);
+
+  if (products.has("salicylic") && selectedMeds.some((id) => SALICYLIC_PAUSE_IDS.includes(id))) {
+    warnings.push("Do not use Salicylic Acid 2% Serum with this prescription. Pause the serum.");
+  } else if (products.has("salicylic") && meds.has("adapalene")) {
+    warnings.push("Keep Salicylic Acid 2% Serum to mornings only while adapalene is used.");
+  }
+
+  if (products.has("tyrodin") && selectedMeds.some((id) => GLYCOLIC_PAUSE_IDS.includes(id))) {
+    warnings.push("Do not use Tyrodin Face Serum with this prescription. Pause the glycolic serum.");
+  }
+
+  if (/retinol|retinoid/i.test(routineText) && selectedMeds.some((id) => RETINOID_IDS.includes(id))) {
+    warnings.push("Do not use the current retinol product with this prescription. Stop that product first.");
+  }
+
+  return warnings;
+}
+
+export type RxLine = { dose: string; frequency: string; days: string };
+
+export function defaultRxLine(id: string): RxLine {
+  const med = medicineById(id);
+  return {
+    dose: med?.doseDefault ?? "",
+    frequency: med?.frequencyDefault ?? "",
+    days: med?.daysDefault ?? "",
+  };
+}
