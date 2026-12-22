@@ -1,0 +1,54 @@
+"use client";
+
+import { FormEvent, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+
+export default function LoginClient() {
+  const router = useRouter();
+  const params = useSearchParams();
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    const res = await fetch("/api/dermat/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password }),
+    });
+    setBusy(false);
+    if (!res.ok) {
+      setError("Wrong password.");
+      return;
+    }
+    router.replace(params.get("next") || "/dermat");
+    router.refresh();
+  }
+
+  return (
+    <main className="dp-login">
+      <img src="/images/logo.png" alt="Crafted for You" className="dp-logo" />
+      <h1>Dermat panel</h1>
+      <p>Private. For the dermatologist call only.</p>
+      <form onSubmit={onSubmit}>
+        <label>
+          Password
+          <input
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            autoComplete="current-password"
+            required
+          />
+        </label>
+        {error ? <p className="dp-error">{error}</p> : null}
+        <button type="submit" disabled={busy}>
+          {busy ? "Checking…" : "Open panel"}
+        </button>
+      </form>
+    </main>
+  );
+}
