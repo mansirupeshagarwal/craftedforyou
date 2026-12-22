@@ -31,12 +31,12 @@ export async function GET(request: Request) {
     return new NextResponse(local, {
       headers: {
         "Content-Type": rel.endsWith(".json") ? "application/json" : "image/jpeg",
-        "Cache-Control": "private, no-store",
+        "Cache-Control": "private, max-age=3600",
       },
     });
   }
 
-  const blob = await get(`dermat/${rel}`, { access: "private", useCache: false });
+  const blob = await get(`dermat/${rel}`, { access: "private" });
   if (!blob || blob.statusCode !== 200 || !blob.stream) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
@@ -44,7 +44,7 @@ export async function GET(request: Request) {
   return new NextResponse(blob.stream, {
     headers: {
       "Content-Type": blob.blob.contentType || "image/jpeg",
-      "Cache-Control": "private, no-store",
+      "Cache-Control": "private, max-age=3600",
     },
   });
 }

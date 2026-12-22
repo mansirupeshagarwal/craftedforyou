@@ -37,7 +37,6 @@ type Saved = {
   date: string;
   note: string;
   signature: string;
-  photos: { left?: string; front?: string; right?: string };
 };
 
 function storageKey(id: string) {
@@ -65,12 +64,11 @@ function defaultState(patient: Patient): Saved {
     date: "2026-12-22",
     note: "",
     signature: "",
-    photos: {},
   };
 }
 
 function fileUrl(rel: string) {
-  return `/api/dermat/file?p=${encodeURIComponent(rel)}&v=skai22`;
+  return `/api/dermat/file?p=${encodeURIComponent(rel)}&v=face2`;
 }
 
 export default function PatientPanel({ patient }: { patient: Patient }) {
@@ -165,13 +163,6 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
     window.print();
   }
 
-  function onPhoto(slot: "left" | "front" | "right", file: File | undefined) {
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => update({ photos: { ...state.photos, [slot]: String(reader.result) } });
-    reader.readAsDataURL(file);
-  }
-
   function pointer(e: React.PointerEvent<HTMLCanvasElement>) {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -228,7 +219,7 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
 
       {tab === "consult" ? (
         <>
-          <section className="dp-hero">
+          <section className="dp-hero dp-block dp-block--hero">
             <img className="dp-face" src={fileUrl(patient.photo)} alt={patient.name} />
             <div>
               <h1>{patient.name}</h1>
@@ -264,42 +255,29 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
             </div>
           </section>
 
-          <section className="dp-split">
-            <div>
-              <h2>Photos</h2>
-              <div className="dp-slots">
-                {(["left", "front", "right"] as const).map((slot) => (
-                  <label key={slot} className="dp-slot">
-                    {state.photos[slot] ? <img src={state.photos[slot]} alt={`${slot} photo`} /> : `Add ${slot}`}
-                    <input type="file" accept="image/*" onChange={(e) => onPhoto(slot, e.target.files?.[0])} />
-                  </label>
-                ))}
-              </div>
-            </div>
-            <div>
-              <h2>Uses now</h2>
-              <p className="dp-note">{patient.usesNote}</p>
-              <div className="dp-uses">
-                {patient.usesNow.map((item) => (
-                  <label key={item.id}>
-                    <span>
-                      {item.label}
-                      {item.status ? ` (${item.status})` : ""}
-                    </span>
-                    {item.image ? <img src={item.image} alt="" /> : null}
-                    {item.detail ? <small>{item.detail}</small> : null}
-                    <input
-                      value={state.uses[item.id] ?? ""}
-                      placeholder="Not mentioned yet"
-                      onChange={(e) => update({ uses: { ...state.uses, [item.id]: e.target.value } })}
-                    />
-                  </label>
-                ))}
-              </div>
+          <section className="dp-block dp-block--uses">
+            <h2>Uses now</h2>
+            <p className="dp-note">{patient.usesNote}</p>
+            <div className="dp-uses">
+              {patient.usesNow.map((item) => (
+                <label key={item.id}>
+                  <span>
+                    {item.label}
+                    {item.status ? ` (${item.status})` : ""}
+                  </span>
+                  {item.image ? <img src={item.image} alt="" /> : null}
+                  {item.detail ? <small>{item.detail}</small> : null}
+                  <input
+                    value={state.uses[item.id] ?? ""}
+                    placeholder="Not mentioned yet"
+                    onChange={(e) => update({ uses: { ...state.uses, [item.id]: e.target.value } })}
+                  />
+                </label>
+              ))}
             </div>
           </section>
 
-          <section className="dp-rx">
+          <section className="dp-rx dp-block dp-block--rx">
             <div className="dp-rx__head">
               <h2>Prescription</h2>
               <select value={state.caseId} onChange={(e) => update({ caseId: e.target.value as CaseId, selectedMeds: [] })}>
@@ -359,7 +337,7 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
             ) : null}
           </section>
 
-          <section>
+          <section className="dp-block dp-block--products">
             <div className="dp-rx__head">
               <h2>Products</h2>
               <a className="dp-cart" href={cartHref} target="_blank" rel="noopener noreferrer">
@@ -377,7 +355,7 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
             ))}
           </section>
 
-          <section className="dp-sheet">
+          <section className="dp-sheet dp-block dp-block--sheet">
             <h2>Prescription sheet</h2>
             <div className="dp-sheet__fields">
               <input value={state.doctorName} onChange={(e) => update({ doctorName: e.target.value })} placeholder="Doctor name" />
@@ -476,7 +454,7 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
           </section>
         </>
       ) : (
-        <section className="dp-haut">
+        <section className="dp-haut dp-block dp-block--haut">
           <h1>{patient.name}: Haut results</h1>
           <p>{patient.hautIntro}</p>
           <div className="dp-haut__grid">

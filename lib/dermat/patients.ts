@@ -16,14 +16,21 @@ async function readLocalPatients() {
 }
 
 async function readBlobPatients() {
-  const blob = await get(BLOB_PATH, { access: "private", useCache: false });
+  const blob = await get(BLOB_PATH, { access: "private" });
   if (!blob || blob.statusCode !== 200 || !blob.stream) return [];
   const raw = await new Response(blob.stream).text();
   return JSON.parse(raw) as Patient[];
 }
 
+let cachedPatients: Patient[] | null = null;
+let cachedAt = 0;
+
 export async function loadPatients() {
-  return (await readLocalPatients()) ?? (await readBlobPatients());
+  if (cachedPatients && Date.now() - cachedAt < 60_000) return cachedPatients;
+  const patients = (await readLocalPatients()) ?? (await readBlobPatients());
+  cachedPatients = patients;
+  cachedAt = Date.now();
+  return patients;
 }
 
 export async function patientById(id: string) {

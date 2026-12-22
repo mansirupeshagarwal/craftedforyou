@@ -12,7 +12,7 @@ async function PatientCards() {
       {patients.map((p) => (
         <li key={p.id}>
           <Link href={`/dermat/${p.id}`} className="dp-card">
-            <img src={`/api/dermat/file?p=${p.photo}&v=skai22`} alt="" />
+            <img src={`/api/dermat/file?p=${p.photo}&v=face2`} alt="" />
             <div>
               <strong>
                 {p.name} <span aria-hidden>↗</span>
