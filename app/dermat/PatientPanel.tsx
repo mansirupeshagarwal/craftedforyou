@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { HomeIcon } from "@/components/Icons";
 import {
   CASE_MEDICINES,
@@ -75,6 +75,10 @@ function fileUrl(rel: string) {
 
 export default function PatientPanel({ patient }: { patient: Patient }) {
   const [tab, setTab] = useState<Tab>("consult");
+
+  useLayoutEffect(() => {
+    return () => setTab("consult");
+  }, []);
   const [state, setState] = useState<Saved>(() => defaultState(patient));
   const [savedNote, setSavedNote] = useState("");
   const canvasRef = useRef<HTMLCanvasElement>(null);
