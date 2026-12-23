@@ -8,7 +8,6 @@ import {
   CASES,
   PRESCRIPTION_GEL_IDS,
   PRODUCTS,
-  amazonCartUrl,
   amazonProductUrl,
   caseById,
   defaultRxLine,
@@ -135,6 +134,49 @@ function storageKey(id: string) {
   return `cfy-dermat-${id}`;
 }
 
+function savedAtKey(id: string) {
+  return `cfy-dermat-${id}-savedAt`;
+}
+
+function readSavedAt(id: string) {
+  const value = Number(localStorage.getItem(savedAtKey(id)) || "0");
+  return Number.isFinite(value) ? value : 0;
+}
+
+function hydrateSaved(patient: Patient, saved: Partial<Saved> & { pregnant?: unknown; answers?: unknown }, doctor: Partial<DoctorSave>): Saved {
+  const next = defaultState(patient);
+  const { answers: _oldAnswers, savedAt: _savedAt, ...rest } = saved as Partial<Saved> & {
+    pregnant?: unknown;
+    answers?: unknown;
+    savedAt?: unknown;
+  };
+  const age = readAge(saved.age);
+  const years = ageYears(age);
+  const merged = mergeNotes(
+    typeof saved.consultNotes === "string" ? saved.consultNotes : notesFromAnswers(saved.answers),
+    typeof saved.doctorNotes === "string" ? saved.doctorNotes : "",
+  );
+  const hydrated = {
+    ...next,
+    ...rest,
+    age,
+    under18: years !== null ? years < 18 : Boolean(saved.under18),
+    pregnant: patient.sex === "Female" ? readPregnant(saved.pregnant) : false,
+    consultNotes: merged,
+    doctorNotes: merged,
+    rx: { ...(saved.rx ?? {}) },
+    doctorName: doctor.doctorName || rest.doctorName || next.doctorName,
+    regNo: doctor.regNo || rest.regNo || next.regNo,
+    signature: doctor.signature || rest.signature || next.signature,
+  };
+  if (saved.doses) {
+    for (const [id, dose] of Object.entries(saved.doses)) {
+      hydrated.rx[id] = { ...(hydrated.rx[id] ?? defaultRxLine(id)), dose };
+    }
+  }
+  return hydrated;
+}
+
 function todayLabel() {
   return "22 Dec 2026";
 }
@@ -191,48 +233,110 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
   const [compareOpen, setCompareOpen] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const drawing = useRef(false);
+  const stateRef = useRef(state);
+  const savedAtRef = useRef(0);
+  const dirtyRef = useRef(false);
+  const skipSaveRef = useRef(true);
+  const readyRef = useRef(false);
   const scans = patient.scans?.length ? patient.scans : [{ label: patient.scanned, photo: patient.photo }];
+  stateRef.current = state;
 
-  useEffect(() => {
+  function applySaved(next: Saved, savedAt: number) {
+    skipSaveRef.current = true;
+    dirtyRef.current = false;
+    savedAtRef.current = savedAt;
+    setState(next);
+    localStorage.setItem(storageKey(patient.id), JSON.stringify(next));
+    localStorage.setItem(savedAtKey(patient.id), String(savedAt));
+    writeDoctor({ doctorName: next.doctorName, regNo: next.regNo, signature: next.signature });
+  }
+
+  function localSaved() {
     const doctor = readDoctor();
     const raw = localStorage.getItem(storageKey(patient.id));
-    let next = defaultState(patient);
-    if (raw) {
-      try {
-        const saved = JSON.parse(raw) as Partial<Saved> & { pregnant?: unknown; answers?: unknown };
-        const { answers: _oldAnswers, ...rest } = saved;
-        const age = readAge(saved.age);
-        const years = ageYears(age);
-        const merged = mergeNotes(
-          typeof saved.consultNotes === "string" ? saved.consultNotes : notesFromAnswers(saved.answers),
-          typeof saved.doctorNotes === "string" ? saved.doctorNotes : "",
-        );
-        next = {
-          ...next,
-          ...rest,
-          age,
-          under18: years !== null ? years < 18 : Boolean(saved.under18),
-          pregnant: patient.sex === "Female" ? readPregnant(saved.pregnant) : false,
-          consultNotes: merged,
-          doctorNotes: merged,
-          rx: { ...(saved.rx ?? {}) },
-        };
-        if (saved.doses) {
-          for (const [id, dose] of Object.entries(saved.doses)) {
-            next.rx[id] = { ...(next.rx[id] ?? defaultRxLine(id)), dose };
-          }
-        }
-      } catch {
-        /* keep defaults */
-      }
+    if (!raw) return { state: hydrateSaved(patient, {}, doctor), savedAt: 0, hadLocal: false };
+    try {
+      const saved = JSON.parse(raw) as Partial<Saved> & { pregnant?: unknown; answers?: unknown };
+      return { state: hydrateSaved(patient, saved, doctor), savedAt: readSavedAt(patient.id), hadLocal: true };
+    } catch {
+      return { state: hydrateSaved(patient, {}, doctor), savedAt: 0, hadLocal: false };
     }
-    setState({
-      ...next,
-      doctorName: doctor.doctorName || next.doctorName,
-      regNo: doctor.regNo || next.regNo,
-      signature: doctor.signature || next.signature,
-    });
+  }
+
+  async function pullRemote(quiet = false) {
+    const res = await fetch(`/api/dermat/consult?id=${encodeURIComponent(patient.id)}`, { cache: "no-store" });
+    if (!res.ok) {
+      if (!quiet) setSavedNote("Could not load the saved consult.");
+      return null;
+    }
+    return (await res.json()) as { savedAt: number; consult: Partial<Saved> | null; doctor: Partial<DoctorSave> };
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+    readyRef.current = false;
+    skipSaveRef.current = true;
+    const local = localSaved();
+    applySaved(local.state, local.savedAt);
+
+    (async () => {
+      const remote = await pullRemote();
+      if (cancelled) return;
+      if (remote?.consult && remote.savedAt >= local.savedAt) {
+        applySaved(hydrateSaved(patient, remote.consult, remote.doctor ?? {}), remote.savedAt);
+      } else if (local.hadLocal && (!remote?.consult || local.savedAt > (remote?.savedAt ?? 0))) {
+        readyRef.current = true;
+        skipSaveRef.current = false;
+        dirtyRef.current = true;
+        await persist(local.state);
+        return;
+      }
+      readyRef.current = true;
+    })();
+
+    const poll = window.setInterval(() => {
+      if (!readyRef.current || dirtyRef.current || document.visibilityState !== "visible") return;
+      pullRemote(true).then((remote) => {
+        if (!remote?.consult || dirtyRef.current) return;
+        if (remote.savedAt > savedAtRef.current) {
+          applySaved(hydrateSaved(patient, remote.consult, remote.doctor ?? {}), remote.savedAt);
+          setSavedNote("Updated from another device.");
+        }
+      });
+    }, 4000);
+
+    const onShow = () => {
+      if (document.visibilityState === "visible" && readyRef.current && !dirtyRef.current) {
+        pullRemote(true).then((remote) => {
+          if (!remote?.consult || dirtyRef.current) return;
+          if (remote.savedAt > savedAtRef.current) {
+            applySaved(hydrateSaved(patient, remote.consult, remote.doctor ?? {}), remote.savedAt);
+            setSavedNote("Updated from another device.");
+          }
+        });
+      }
+    };
+    document.addEventListener("visibilitychange", onShow);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(poll);
+      document.removeEventListener("visibilitychange", onShow);
+    };
   }, [patient]);
+
+  useEffect(() => {
+    if (skipSaveRef.current) {
+      skipSaveRef.current = false;
+      return;
+    }
+    if (!readyRef.current) return;
+    dirtyRef.current = true;
+    const timer = window.setTimeout(() => {
+      persist();
+    }, 800);
+    return () => window.clearTimeout(timer);
+  }, [state]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -276,18 +380,6 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
   const comboWarnings = medicineProductWarnings(state.selectedMeds, selectedProductIds, routineText);
   const visibleNotes = patient.notes.filter((note) => !note.startsWith("Pause the salicylic"));
 
-  const selectedProducts = useMemo(() => {
-    const items = [...state.morning, ...nightItems].filter((x) => x.selected);
-    const seen = new Set<string>();
-    return items.filter((item) => {
-      if (seen.has(item.productId)) return false;
-      seen.add(item.productId);
-      return true;
-    });
-  }, [nightItems, state.morning]);
-
-  const cartHref = amazonCartUrl(selectedProducts.map((x) => PRODUCTS[x.productId].asin));
-
   function update(patch: Partial<Saved>) {
     setState((prev) => ({ ...prev, ...patch }));
   }
@@ -296,10 +388,43 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
     update({ consultNotes: value, doctorNotes: value });
   }
 
-  function persist(next = state) {
+  async function persist(next = stateRef.current) {
     localStorage.setItem(storageKey(patient.id), JSON.stringify(next));
     writeDoctor({ doctorName: next.doctorName, regNo: next.regNo, signature: next.signature });
-    setSavedNote("Saved on this iPad.");
+    setSavedNote("Saving…");
+    const res = await fetch("/api/dermat/consult", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: patient.id,
+        consult: next,
+        doctor: { doctorName: next.doctorName, regNo: next.regNo, signature: next.signature },
+        baseSavedAt: savedAtRef.current,
+      }),
+    });
+    const body = (await res.json().catch(() => null)) as {
+      savedAt?: number;
+      consult?: Partial<Saved> | null;
+      doctor?: Partial<DoctorSave> | null;
+      error?: string;
+    } | null;
+    if (res.status === 409 && body?.consult) {
+      if (JSON.stringify(stateRef.current) !== JSON.stringify(next)) {
+        setSavedNote("Someone else saved. Reload to see their changes.");
+        return;
+      }
+      applySaved(hydrateSaved(patient, body.consult, body.doctor ?? {}), body.savedAt ?? 0);
+      setSavedNote("Updated from another device.");
+      return;
+    }
+    if (!res.ok || !body?.savedAt) {
+      setSavedNote("Could not save. Check the connection.");
+      return;
+    }
+    savedAtRef.current = body.savedAt;
+    localStorage.setItem(savedAtKey(patient.id), String(body.savedAt));
+    dirtyRef.current = false;
+    setSavedNote("Saved.");
   }
 
   function toggleMed(id: string) {
@@ -347,58 +472,141 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
     return "";
   }
 
-  function prescriptionText() {
-    const lines = [
-      `Prescription for ${patient.name}`,
-      `${state.doctorName}, Reg. no. ${state.regNo}`,
-      `Date: ${state.date}`,
-      ageText ? `Age: ${ageText}` : "",
-      state.allergies.trim() ? `Allergies: ${state.allergies.trim()}` : "",
-      state.currentMeds.trim() ? `Current medicines: ${state.currentMeds.trim()}` : "",
-      "",
-      "Medicines:",
-    ];
-    if (state.selectedMeds.length === 0 && !state.extraMed.trim()) lines.push("No prescription medicine.");
+  function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number) {
+    const words = text.split(/\s+/);
+    const lines: string[] = [];
+    let line = "";
+    for (const word of words) {
+      const next = line ? `${line} ${word}` : word;
+      if (ctx.measureText(next).width <= maxWidth) line = next;
+      else {
+        if (line) lines.push(line);
+        line = word;
+      }
+    }
+    if (line) lines.push(line);
+    return lines.length ? lines : [""];
+  }
+
+  async function sheetImageBlob() {
+    const canvas = document.createElement("canvas");
+    const width = 900;
+    const pad = 48;
+    const max = width - pad * 2;
+    canvas.width = width;
+    canvas.height = 1800;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Could not draw the sheet");
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "#1f2a4d";
+    let y = pad;
+
+    const write = (text: string, size: number, weight = "500", color = "#1f2a4d") => {
+      ctx.font = `${weight} ${size}px Montserrat, sans-serif`;
+      ctx.fillStyle = color;
+      for (const line of wrapText(ctx, text, max)) {
+        ctx.fillText(line, pad, y);
+        y += size + 8;
+      }
+    };
+
+    write(state.doctorName, 28, "700");
+    write(`Reg. no. ${state.regNo}`, 18, "500", "#5b5870");
+    y += 8;
+    write(`${patient.name}, ${patient.sex.toLowerCase()}${ageText ? `, ${ageText}` : ""}`, 20, "600");
+    write(todayLabel(), 18, "500", "#5b5870");
+    if (state.allergies.trim()) write(`Allergies: ${state.allergies.trim()}`, 18);
+    if (state.currentMeds.trim()) write(`Current medicines: ${state.currentMeds.trim()}`, 18);
+    for (const warning of comboWarnings) write(warning, 18, "600", "#8f1d1d");
+    y += 8;
+    write(currentCase.label, 20, "700");
+    write("Prescription", 18, "700");
+    if (state.selectedMeds.length === 0 && !state.extraMed.trim()) write("No prescription medicine.", 18);
     for (const id of state.selectedMeds) {
       const med = medicineById(id)!;
       const line = rxLine(id);
-      lines.push(`- ${med.name} ${med.strength}`);
-      lines.push(`  Dose: ${line.dose}`);
-      lines.push(`  How often: ${line.frequency}`);
-      lines.push(`  Days: ${line.days}`);
+      write(`${med.name} ${med.strength}`, 18, "700");
+      write(`Dose: ${line.dose}. How often: ${line.frequency}. Days: ${line.days}.`, 16, "500", "#5b5870");
     }
     if (state.extraMed.trim()) {
-      lines.push(`- ${state.extraMed.trim()}`);
-      lines.push(`  Dose: ${state.extraRx.dose}`);
-      lines.push(`  How often: ${state.extraRx.frequency}`);
-      lines.push(`  Days: ${state.extraRx.days}`);
+      write(state.extraMed.trim(), 18, "700");
+      write(`Dose: ${state.extraRx.dose}. How often: ${state.extraRx.frequency}. Days: ${state.extraRx.days}.`, 16, "500", "#5b5870");
     }
-    if (comboWarnings.length) {
-      lines.push("", "Warnings:");
-      for (const warning of comboWarnings) lines.push(`- ${warning}`);
-    }
-    lines.push("", "Morning:");
+    y += 8;
+    write("Morning", 18, "700");
     for (const item of state.morning.filter((x) => x.selected)) {
-      lines.push(`- ${PRODUCTS[item.productId].name}`);
+      const product = PRODUCTS[item.productId];
+      write(`${product.name}, ${product.brand}`, 17);
     }
-    lines.push("", "Night:");
+    y += 6;
+    write("Night", 18, "700");
     for (const item of nightItems.filter((x) => x.selected)) {
-      lines.push(`- ${PRODUCTS[item.productId].name}`);
+      const product = PRODUCTS[item.productId];
+      write(`${product.name}, ${product.brand}`, 17);
     }
-    if (state.note.trim()) lines.push("", `Note: ${state.note.trim()}`);
-    if (state.followUp) lines.push("", `Follow-up: ${state.followUp}`);
-    return lines.filter((line, i, all) => line !== "" || all[i - 1] !== "").join("\n");
+    if (state.note.trim()) write(`Note: ${state.note.trim()}`, 17);
+    if (state.followUp) write(`Follow-up: ${state.followUp}`, 17);
+    y += 12;
+    write("Signature", 16, "600", "#5b5870");
+    if (state.signature) {
+      const image = new Image();
+      image.src = state.signature;
+      await image.decode();
+      const signHeight = 90;
+      const signWidth = Math.min(320, (image.width / image.height) * signHeight);
+      ctx.drawImage(image, pad, y, signWidth, signHeight);
+      y += signHeight + 16;
+    }
+
+    const cropped = document.createElement("canvas");
+    cropped.width = width;
+    cropped.height = Math.max(y + pad, 400);
+    const crop = cropped.getContext("2d");
+    if (!crop) throw new Error("Could not draw the sheet");
+    crop.fillStyle = "#ffffff";
+    crop.fillRect(0, 0, cropped.width, cropped.height);
+    crop.drawImage(canvas, 0, 0);
+    return await new Promise<Blob>((resolve, reject) => {
+      cropped.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("Could not make the sheet"))), "image/png");
+    });
   }
 
-  function sendWhatsApp() {
+  async function sendWhatsApp() {
     const reason = downloadBlock();
     if (reason) {
-      setSavedNote(reason);
+      setSavedNote(reason.replace("download", "send"));
       return;
     }
-    persist();
-    const href = `https://wa.me/${patient.phoneDigits}?text=${encodeURIComponent(prescriptionText())}`;
-    window.open(href, "_blank", "noopener,noreferrer");
+    void persist();
+    setSavedNote("Preparing the sheet…");
+    try {
+      const blob = await sheetImageBlob();
+      const file = new File([blob], `${patient.shortName}-prescription.png`, { type: "image/png" });
+      if (navigator.canShare?.({ files: [file] })) {
+        await navigator.share({
+          files: [file],
+          title: `Prescription for ${patient.name}`,
+          text: `Prescription sheet for ${patient.name}`,
+        });
+        setSavedNote("Choose WhatsApp to send the sheet.");
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = file.name;
+      link.click();
+      URL.revokeObjectURL(url);
+      window.open(`https://wa.me/${patient.phoneDigits}`, "_blank", "noopener,noreferrer");
+      setSavedNote("Sheet downloaded. Attach it in the WhatsApp chat.");
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") {
+        setSavedNote("");
+        return;
+      }
+      setSavedNote("Could not prepare the sheet.");
+    }
   }
 
   function downloadPdf() {
@@ -407,7 +615,7 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
       setSavedNote(block);
       return;
     }
-    persist();
+    void persist();
     window.print();
   }
 
@@ -686,9 +894,6 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
             <div className="dp-inner">
             <div className="dp-rx__head">
               <h2>Products</h2>
-              <a className="dp-textbtn" href={cartHref} target="_blank" rel="noopener noreferrer">
-                Add all to Amazon cart
-              </a>
             </div>
             <div className="dp-routine">
               <RoutineColumn title="Morning" items={state.morning} onToggle={(id) => toggleProduct("morning", id)} />
@@ -837,9 +1042,6 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
                   </ol>
                 </div>
               </div>
-              <a className="dp-paper__cart" href={cartHref}>
-                Add all to Amazon cart
-              </a>
               {state.note ? <p className="dp-paper__note">Note: {state.note}</p> : null}
               {state.followUp ? <p className="dp-paper__note">Follow-up: {state.followUp}</p> : null}
               <div className="dp-sign">
@@ -864,11 +1066,11 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
               <button className="dp-download" onClick={downloadPdf} disabled={Boolean(block)}>
                 Download PDF
               </button>
-              <button className="dp-textbtn" onClick={() => persist()}>
+              <button className="dp-textbtn" onClick={() => void persist()}>
                 Save
               </button>
-              <button className="dp-textbtn" onClick={sendWhatsApp} disabled={Boolean(block)}>
-                Send on WhatsApp
+              <button className="dp-textbtn" onClick={() => void sendWhatsApp()} disabled={Boolean(block)}>
+                Send sheet on WhatsApp
               </button>
               {block ? <p className="dp-hint">{block}</p> : savedNote ? <p className="dp-hint">{savedNote}</p> : null}
             </div>

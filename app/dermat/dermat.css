@@ -646,12 +646,6 @@
   display: none;
 }
 
-.dp-paper__cart {
-  display: inline-block;
-  margin-top: 16px;
-  font-weight: 700;
-}
-
 .dp-paper__note {
   margin-top: 12px;
 }
