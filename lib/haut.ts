@@ -166,6 +166,7 @@ export async function fetchAnalysis(batchId: string): Promise<HautOutcome> {
 export type HautSubjectSummary = {
   id: string;
   name: string;
+  phone: string | null;
   createdAt: string;
   biologicalSex: string | null;
 };
@@ -174,7 +175,8 @@ type RawSubject = {
   id?: string;
   name?: string;
   creation_time?: string;
-  biological_sex?: string | null;
+  biological_sex?: string | { name?: string; tech_name?: string } | null;
+  meta?: unknown;
 };
 
 type RawBatch = {
@@ -193,19 +195,81 @@ function unwrapList<T>(data: unknown): T[] {
   return [];
 }
 
-/** Lists recent subjects from the configured Haut.AI (skaiadmin) dataset. */
-export async function listHautSubjects(limit = 30): Promise<HautSubjectSummary[]> {
-  const { companyId, datasetId } = config() ?? (() => { throw new HautError("Haut.AI is not configured", 503); })();
-  const data = await haut<unknown>(`/api/v1/companies/${companyId}/datasets/${datasetId}/subjects/?limit=${limit}`);
-  return unwrapList<RawSubject>(data)
-    .filter((item): item is RawSubject & { id: string } => typeof item.id === "string")
-    .map((item) => ({
-      id: item.id,
-      name: (item.name || "Unnamed scan").trim(),
-      createdAt: item.creation_time ?? "",
-      biologicalSex: item.biological_sex ?? null,
-    }))
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+function normalizeSex(raw: RawSubject["biological_sex"]) {
+  const value = typeof raw === "string" ? raw : raw?.name ?? raw?.tech_name ?? null;
+  if (!value) return null;
+  const lower = value.toLowerCase();
+  if (lower.includes("female")) return "Female";
+  if (lower.includes("male")) return "Male";
+  return value;
+}
+
+/** Reads a named field from subject metadata, when the subject carries one. */
+function metaString(meta: unknown, keys: string[]) {
+  if (!meta || typeof meta !== "object") return null;
+  const rec = meta as Record<string, unknown>;
+  for (const key of keys) {
+    for (const [name, value] of Object.entries(rec)) {
+      if (name.toLowerCase() === key && typeof value === "string" && value.trim()) return value.trim();
+    }
+  }
+  return null;
+}
+
+let skaiadminDatasetId: string | null = null;
+
+/** The skaiadmin dataset (`abp_test`) by name; falls back to the configured dataset. */
+async function resolveSkaiadminDatasetId() {
+  if (skaiadminDatasetId) return skaiadminDatasetId;
+  const cfg = config() ?? (() => { throw new HautError("Haut.AI is not configured", 503); })();
+  const fromEnv = process.env.HAUT_ABP_DATASET_ID?.trim();
+  if (fromEnv) {
+    skaiadminDatasetId = fromEnv;
+    return fromEnv;
+  }
+  try {
+    const data = await haut<unknown>(`/api/v1/companies/${cfg.companyId}/datasets/?limit=100`);
+    const found = unwrapList<{ id?: string; name?: string }>(data).find((item) => item.name === "abp_test" && item.id);
+    skaiadminDatasetId = found?.id ?? cfg.datasetId;
+  } catch {
+    skaiadminDatasetId = cfg.datasetId;
+  }
+  return skaiadminDatasetId;
+}
+
+/**
+ * Lists recent subjects from the skaiadmin (`abp_test`) dataset, newest first.
+ * An optional query matches name, phone (when stored), scan date, sex, or ID.
+ */
+export async function listHautSubjects(query = ""): Promise<HautSubjectSummary[]> {
+  const { companyId } = config() ?? (() => { throw new HautError("Haut.AI is not configured", 503); })();
+  const datasetId = await resolveSkaiadminDatasetId();
+  const needle = query.trim().toLowerCase();
+  const maxPages = needle ? 10 : 4;
+  const out: HautSubjectSummary[] = [];
+  let url: string | null = `${BASE}/api/v1/companies/${companyId}/datasets/${datasetId}/subjects/?ordering=-creation_time`;
+
+  for (let page = 0; url && page < maxPages; page += 1) {
+    const data = (await haut<unknown>(url.startsWith(BASE) ? url.slice(BASE.length) : url)) as { next?: unknown };
+    for (const item of unwrapList<RawSubject>(data)) {
+      if (!item.id) continue;
+      const phone = metaString(item.meta, ["phone", "mobile", "phone_number", "whatsapp"]);
+      const summary: HautSubjectSummary = {
+        id: item.id,
+        name: metaString(item.meta, ["name", "full_name", "patient_name"]) ?? (item.name || "Unnamed scan").trim(),
+        phone,
+        createdAt: item.creation_time ?? "",
+        biologicalSex: normalizeSex(item.biological_sex),
+      };
+      const haystack = [summary.name, summary.phone ?? "", summary.createdAt, summary.biologicalSex ?? "", summary.id]
+        .join(" ")
+        .toLowerCase();
+      if (!needle || haystack.includes(needle)) out.push(summary);
+    }
+    if (needle && out.length >= 30) break;
+    url = typeof data.next === "string" && data.next ? data.next : null;
+  }
+  return out.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
 const DERMAT_METRICS: { param: string; key: string; label: string }[] = [
@@ -229,7 +293,8 @@ function scoreSeverity(score: number) {
 
 /** Fetches the latest scan photo, skin type, and dermat scores for a Haut.AI subject. */
 export async function fetchHautSubjectProfile(subjectId: string) {
-  const { companyId, datasetId } = config() ?? (() => { throw new HautError("Haut.AI is not configured", 503); })();
+  const { companyId } = config() ?? (() => { throw new HautError("Haut.AI is not configured", 503); })();
+  const datasetId = await resolveSkaiadminDatasetId();
   const batchData = await haut<unknown>(`/api/v1/companies/${companyId}/datasets/${datasetId}/subjects/${encodeURIComponent(subjectId)}/batches/`);
   const batches = unwrapList<RawBatch>(batchData).sort((a, b) => (b.creation_time ?? "").localeCompare(a.creation_time ?? ""));
   const latest = batches[0];
@@ -253,7 +318,7 @@ export async function fetchHautSubjectProfile(subjectId: string) {
 
   if (!scores.length) throw new HautError("No finished scores found on the latest scan.", 404);
 
-  const rawSkinType = params.skin_type?.skin_type ?? params.skin_type?.value ?? params.skin_type?.type;
+  const rawSkinType = params.skin_type?.classification ?? params.skin_type?.skin_type ?? params.skin_type?.value ?? params.skin_type?.type;
   const skinType = typeof rawSkinType === "string" && rawSkinType.trim() ? `${rawSkinType.trim()} skin` : "Skin type not recorded";
   const scanDate = latest.creation_time
     ? new Date(latest.creation_time).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })

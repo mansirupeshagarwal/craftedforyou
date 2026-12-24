@@ -16,7 +16,13 @@ const importSchema = z.object({
 export async function GET(request: Request) {
   return dermatJson(request, async () => {
     if (!hautConfigured()) throw new DermatError("Haut.AI (skaiadmin) is not configured on this server.", 503);
-    const subjects = await listHautSubjects(30);
+    const params = new URL(request.url).searchParams;
+    const subjectId = params.get("subjectId")?.trim();
+    if (subjectId) {
+      const profile = await fetchHautSubjectProfile(subjectId);
+      return { scanDate: profile.scanDate, skinType: profile.skinType, scores: profile.scores };
+    }
+    const subjects = await listHautSubjects(params.get("q") ?? "");
     return { subjects };
   });
 }
