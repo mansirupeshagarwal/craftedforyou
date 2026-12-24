@@ -162,3 +162,102 @@ export async function fetchAnalysis(batchId: string): Promise<HautOutcome> {
 
   return { state: "done", parameters: fsa.parameters! };
 }
+
+export type HautSubjectSummary = {
+  id: string;
+  name: string;
+  createdAt: string;
+  biologicalSex: string | null;
+};
+
+type RawSubject = {
+  id?: string;
+  name?: string;
+  creation_time?: string;
+  biological_sex?: string | null;
+};
+
+type RawBatch = {
+  id?: string;
+  creation_time?: string;
+  images?: { signed_url?: string; side_tech_name?: string; side_name?: string }[];
+};
+
+function unwrapList<T>(data: unknown): T[] {
+  if (Array.isArray(data)) return data as T[];
+  if (data && typeof data === "object") {
+    const rec = data as { results?: unknown; items?: unknown };
+    if (Array.isArray(rec.results)) return rec.results as T[];
+    if (Array.isArray(rec.items)) return rec.items as T[];
+  }
+  return [];
+}
+
+/** Lists recent subjects from the configured Haut.AI (skaiadmin) dataset. */
+export async function listHautSubjects(limit = 30): Promise<HautSubjectSummary[]> {
+  const { companyId, datasetId } = config() ?? (() => { throw new HautError("Haut.AI is not configured", 503); })();
+  const data = await haut<unknown>(`/api/v1/companies/${companyId}/datasets/${datasetId}/subjects/?limit=${limit}`);
+  return unwrapList<RawSubject>(data)
+    .filter((item): item is RawSubject & { id: string } => typeof item.id === "string")
+    .map((item) => ({
+      id: item.id,
+      name: (item.name || "Unnamed scan").trim(),
+      createdAt: item.creation_time ?? "",
+      biologicalSex: item.biological_sex ?? null,
+    }))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+const DERMAT_METRICS: { param: string; key: string; label: string }[] = [
+  { param: "uniformness", key: "evenness", label: "Evenness" },
+  { param: "pigmentation", key: "pigmentation", label: "Pigmentation" },
+  { param: "breakouts", key: "breakouts", label: "Breakouts" },
+  { param: "pores", key: "pores", label: "Pores" },
+  { param: "redness", key: "redness", label: "Redness" },
+  { param: "dark_circles", key: "dark-circles", label: "Dark circles" },
+  { param: "puffiness", key: "puffiness", label: "Puffiness" },
+  { param: "lines", key: "lines", label: "Lines" },
+  { param: "sagging", key: "firmness", label: "Firmness" },
+];
+
+function scoreSeverity(score: number) {
+  if (score <= 40) return "Needs care";
+  if (score <= 65) return "Fair";
+  if (score <= 80) return "Good";
+  return "Excellent";
+}
+
+/** Fetches the latest scan photo, skin type, and dermat scores for a Haut.AI subject. */
+export async function fetchHautSubjectProfile(subjectId: string) {
+  const { companyId, datasetId } = config() ?? (() => { throw new HautError("Haut.AI is not configured", 503); })();
+  const batchData = await haut<unknown>(`/api/v1/companies/${companyId}/datasets/${datasetId}/subjects/${encodeURIComponent(subjectId)}/batches/`);
+  const batches = unwrapList<RawBatch>(batchData).sort((a, b) => (b.creation_time ?? "").localeCompare(a.creation_time ?? ""));
+  const latest = batches[0];
+  if (!latest?.id) throw new HautError("This profile has no scans yet.", 404);
+
+  const front = latest.images?.find((img) => /front/i.test(img.side_tech_name ?? img.side_name ?? "")) ?? latest.images?.[0];
+  const photoUrl = typeof front?.signed_url === "string" ? front.signed_url : undefined;
+
+  const result = await haut<{
+    face_skin_analysis_3?: { parameters?: Record<string, Record<string, unknown> | undefined> } | null;
+  }>(`/api/v4/companies/${companyId}/batches/${latest.id}/results/`);
+
+  const params = result.face_skin_analysis_3?.parameters ?? {};
+  const scores = DERMAT_METRICS.flatMap(({ param, key, label }) => {
+    const raw = params[param]?.score;
+    const num = typeof raw === "number" ? Math.round(raw) : Number.NaN;
+    if (!Number.isFinite(num)) return [];
+    const clamped = Math.max(0, Math.min(100, num));
+    return [{ key, label, score: clamped, severity: scoreSeverity(clamped), note: "" }];
+  });
+
+  if (!scores.length) throw new HautError("No finished scores found on the latest scan.", 404);
+
+  const rawSkinType = params.skin_type?.skin_type ?? params.skin_type?.value ?? params.skin_type?.type;
+  const skinType = typeof rawSkinType === "string" && rawSkinType.trim() ? `${rawSkinType.trim()} skin` : "Skin type not recorded";
+  const scanDate = latest.creation_time
+    ? new Date(latest.creation_time).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
+    : new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+
+  return { scanDate, skinType, scores, photoUrl };
+}

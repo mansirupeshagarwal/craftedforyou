@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { homePatients } from "@/lib/dermat/patients";
 import { requireDermatPage } from "@/lib/dermat/session";
+import SkaiadminImport from "./SkaiadminImport";
 
 async function PatientCards() {
   await connection();
@@ -38,6 +39,7 @@ export default function DermatHomePage() {
       <h1>
         Your <em>patients</em>
       </h1>
+      <SkaiadminImport />
       <Suspense fallback={<p>Loading patients…</p>}>
         <PatientCards />
       </Suspense>
