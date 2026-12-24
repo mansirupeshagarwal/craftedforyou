@@ -1,5 +1,6 @@
 "use client";
 
+import { sheetDate } from "@/lib/dermat/sheet-date";
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { HomeIcon } from "@/components/Icons";
@@ -207,10 +208,6 @@ function hydrateSaved(patient: Patient, saved: Partial<Saved> & { pregnant?: unk
     }
   }
   return hydrated;
-}
-
-function todayLabel() {
-  return "22 Dec 2026";
 }
 
 function defaultState(patient: Patient): Saved {
@@ -486,6 +483,9 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
     ...patient.usesNow.map((item) => `${item.name} ${item.detail ?? ""} ${state.uses[item.id] ?? ""}`),
     state.currentMeds,
   ].join(" ");
+  // The date depends on the clock, so it is only filled in once the page is in the browser.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
   const comboWarnings = medicineProductWarnings(state.selectedMeds, selectedProductIds, routineText);
   const visibleNotes = patient.notes.filter((note) => !note.startsWith("Pause the salicylic"));
 
@@ -791,7 +791,7 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
     write(`Reg. no. ${state.regNo}`, 18, "500", "#5b5870");
     y += 8;
     write(`${patient.name}, ${patient.sex.toLowerCase()}${ageText ? `, ${ageText}` : ""}`, 20, "600");
-    write(todayLabel(), 18, "500", "#5b5870");
+    write(sheetDate(state.callTime), 18, "500", "#5b5870");
     if (allergiesText) write(`Allergies: ${allergiesText}`, 18);
     if (medsText) write(`Current medicines: ${medsText}`, 18);
     for (const warning of comboWarnings) write(warning, 18, "600", "#8f1d1d");
@@ -1527,7 +1527,7 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
                   {patient.name}, {patient.sex.toLowerCase()}
                   {ageText ? `, ${ageText}` : ""}
                 </p>
-                <p>{todayLabel()}</p>
+                <p>{mounted ? sheetDate(state.callTime) : ""}</p>
               </div>
               {allergiesText || medsText ? (
                 <div className="dp-paper__history">
