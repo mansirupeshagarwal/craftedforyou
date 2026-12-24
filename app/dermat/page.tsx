@@ -2,9 +2,11 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { homePatients } from "@/lib/dermat/patients";
+import { requireDermatPage } from "@/lib/dermat/session";
 
 async function PatientCards() {
   await connection();
+  await requireDermatPage();
   const patients = await homePatients();
 
   return (
@@ -12,7 +14,7 @@ async function PatientCards() {
       {patients.map((p) => (
         <li key={p.id}>
           <Link href={`/dermat/${p.id}`} className="dp-card">
-            <img src={`/api/dermat/file?p=${p.photo}&v=face2`} alt="" />
+            {p.photo ? <img src={`/api/dermat/file?p=${p.photo}&v=face2`} alt="" /> : null}
             <div>
               <strong>
                 {p.name} <span aria-hidden>↗</span>

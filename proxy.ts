@@ -1,13 +1,15 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-import { DERMAT_COOKIE, dermatCookieMatches } from "@/lib/dermat/auth";
+import { DERMAT_COOKIE, dermatBearerMatches, dermatCookieMatches } from "@/lib/dermat/auth";
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const open = pathname === "/dermat/login" || pathname === "/api/dermat/login";
   if (open) return NextResponse.next();
 
-  const ok = dermatCookieMatches(request.cookies.get(DERMAT_COOKIE)?.value);
+  const ok =
+    dermatCookieMatches(request.cookies.get(DERMAT_COOKIE)?.value) ||
+    (pathname.startsWith("/api/dermat") && dermatBearerMatches(request.headers.get("authorization")));
   if (ok) {
     const res = NextResponse.next();
     res.headers.set("X-Robots-Tag", "noindex, nofollow");

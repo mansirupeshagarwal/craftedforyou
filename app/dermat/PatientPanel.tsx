@@ -19,7 +19,9 @@ import {
   type Patient,
   type ProductId,
   type RoutineItem,
+  type UseNow,
 } from "@/lib/dermat/data";
+import { intakeLooksFilled, intakeWhatsAppUrl, parseIntake, type IntakeAnswers } from "@/lib/dermat/intake-text";
 
 type Tab = "consult" | "haut";
 
@@ -72,6 +74,8 @@ type Saved = {
   date: string;
   note: string;
   signature: string;
+  /** true: flagged not confirmed. false: someone confirmed it. Missing: never asked. */
+  notConfirmed: Record<string, boolean>;
 };
 
 const DOCTOR_KEY = "cfy-dermat-doctor";
@@ -165,6 +169,8 @@ function hydrateSaved(patient: Patient, saved: Partial<Saved> & { pregnant?: unk
     consultNotes: merged,
     doctorNotes: merged,
     rx: { ...(saved.rx ?? {}) },
+    uses: { ...next.uses, ...(saved.uses ?? {}) },
+    notConfirmed: { ...(saved.notConfirmed ?? {}) },
     doctorName: doctor.doctorName || rest.doctorName || next.doctorName,
     regNo: doctor.regNo || rest.regNo || next.regNo,
     signature: doctor.signature || rest.signature || next.signature,
@@ -206,7 +212,43 @@ function defaultState(patient: Patient): Saved {
     date: "2026-12-22",
     note: "",
     signature: "",
+    notConfirmed: {},
   };
+}
+
+function historyText(value: string, flagged: boolean) {
+  const text = value.trim();
+  if (!flagged) return text;
+  return text ? `${text} (not confirmed)` : "Not confirmed";
+}
+
+function NotConfirmed({ show, onConfirm }: { show?: boolean; onConfirm: () => void }) {
+  if (!show) return null;
+  return (
+    <span className="dp-unconfirmed">
+      Not confirmed
+      <button type="button" onClick={onConfirm}>
+        Mark confirmed
+      </button>
+    </span>
+  );
+}
+
+const WHEN_USED = { morning: "Morning", night: "Night", both: "Morning and night" };
+
+/** For the doctor only. Must stay outside the #rx-print sheet and sheetImageBlob. */
+function ProductRating({ item }: { item: UseNow }) {
+  if (typeof item.rating !== "number" && typeof item.recommendReplace !== "boolean" && !item.ratingReason) return null;
+  return (
+    <div className="dp-rating">
+      <strong>{item.ratedBy === "Doctor" ? "Doctor's rating" : "Claude's rating, for the doctor to check"}</strong>
+      <p>
+        {typeof item.rating === "number" ? <b>{item.rating} out of 5 (5 is best)</b> : null}
+        {typeof item.recommendReplace === "boolean" ? <span>{item.recommendReplace ? "Suggests replacing" : "Suggests keeping"}</span> : null}
+      </p>
+      {item.ratingReason ? <p>{item.ratingReason}</p> : null}
+    </div>
+  );
 }
 
 function fileUrl(rel: string) {
@@ -228,6 +270,11 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
   }, []);
   const [state, setState] = useState<Saved>(() => defaultState(patient));
   const [savedNote, setSavedNote] = useState("");
+  const [intakeNote, setIntakeNote] = useState("");
+  const [intakePaste, setIntakePaste] = useState("");
+  const [intakeBusy, setIntakeBusy] = useState(false);
+  const [intakeFollowUp, setIntakeFollowUp] = useState("");
+  const [intakePregnantKnown, setIntakePregnantKnown] = useState<boolean | undefined>(undefined);
   const [viewer, setViewer] = useState<{ src: string; alt: string } | null>(null);
   const [zoom, setZoom] = useState(1);
   const [compareOpen, setCompareOpen] = useState(false);
@@ -238,7 +285,7 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
   const dirtyRef = useRef(false);
   const skipSaveRef = useRef(true);
   const readyRef = useRef(false);
-  const scans = patient.scans?.length ? patient.scans : [{ label: patient.scanned, photo: patient.photo }];
+  const scans = patient.scans?.length ? patient.scans : patient.photo ? [{ label: patient.scanned, photo: patient.photo }] : [];
   stateRef.current = state;
 
   function applySaved(next: Saved, savedAt: number) {
@@ -332,6 +379,8 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
     }
     if (!readyRef.current) return;
     dirtyRef.current = true;
+    // Save to this device immediately, so a closed tab never loses the last edit.
+    localStorage.setItem(storageKey(patient.id), JSON.stringify(state));
     const timer = window.setTimeout(() => {
       persist();
     }, 800);
@@ -354,6 +403,16 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
   const minor = exactAge !== null ? exactAge < 18 : state.under18;
   const pregnant = patient.sex === "Female" && state.pregnant;
   const usesSorted = [...patient.usesNow].sort((a, b) => statusRank(a.status) - statusRank(b.status));
+  const flags = state.notConfirmed;
+  const unconfirmed = [
+    flags.age ? "age" : "",
+    patient.sex === "Female" && flags.pregnant ? "pregnancy or breastfeeding" : "",
+    flags.allergies ? "allergies" : "",
+    flags.currentMeds ? "current medicines" : "",
+    flags.routine ? "current routine" : "",
+  ].filter(Boolean);
+  const allergiesText = historyText(state.allergies, flags.allergies === true);
+  const medsText = historyText(state.currentMeds, flags.currentMeds === true);
   const warn = safetyWarn(patient, minor, pregnant);
   const ageText = exactAge !== null ? String(exactAge) : "";
   const currentCase = caseById(state.caseId);
@@ -384,8 +443,104 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
     setState((prev) => ({ ...prev, ...patch }));
   }
 
+  /** Saves an intake answer and clears its "not confirmed" flag. */
+  function answer(key: string, patch: Partial<Saved> = {}) {
+    setState((prev) => ({ ...prev, ...patch, notConfirmed: { ...prev.notConfirmed, [key]: false } }));
+  }
+
   function updateNotes(value: string) {
     update({ consultNotes: value, doctorNotes: value });
+  }
+
+  function applyIntake(answers: IntakeAnswers) {
+    const next = { ...stateRef.current };
+    const confirmed: Record<string, boolean> = {};
+    if (answers.age) {
+      if (answers.age !== next.age) confirmed.age = false;
+      next.age = answers.age;
+      next.under18 = Number(answers.age) < 18;
+    }
+    if (patient.sex === "Female" && answers.pregnant !== undefined) {
+      next.pregnant = answers.pregnant;
+      confirmed.pregnant = false;
+      setIntakePregnantKnown(answers.pregnant);
+    }
+    // The chat reader echoes fields the panel already had, so only a changed value counts as an answer.
+    if (answers.allergies) {
+      if (answers.allergies !== next.allergies) confirmed.allergies = false;
+      next.allergies = answers.allergies;
+    }
+    if (answers.currentMeds) {
+      if (answers.currentMeds !== next.currentMeds) confirmed.currentMeds = false;
+      next.currentMeds = answers.currentMeds;
+    }
+    if (answers.uses) {
+      for (const [id, value] of Object.entries(answers.uses)) {
+        if (value !== next.uses[id]) confirmed[`use:${id}`] = false;
+      }
+      next.uses = { ...next.uses, ...answers.uses };
+    }
+    next.notConfirmed = { ...next.notConfirmed, ...confirmed };
+    update(next);
+    void persist(next);
+  }
+
+  async function fillFromReply() {
+    const chat = intakePaste.trim();
+    if (!chat) {
+      setIntakeNote("Paste the WhatsApp chat first.");
+      return;
+    }
+    setIntakeBusy(true);
+    setIntakeFollowUp("");
+    try {
+      const res = await fetch("/api/dermat/intake-helper", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: patient.id,
+          chat,
+          known: {
+            age: stateRef.current.age,
+            pregnant: intakePregnantKnown,
+            allergies: stateRef.current.allergies,
+            currentMeds: stateRef.current.currentMeds,
+            uses: stateRef.current.uses,
+          },
+        }),
+      });
+      const body = (await res.json().catch(() => null)) as {
+        answers?: IntakeAnswers;
+        followUp?: string;
+        notice?: string;
+        error?: string;
+      } | null;
+      if (res.ok && body?.answers && (intakeLooksFilled(body.answers) || body.followUp)) {
+        if (intakeLooksFilled(body.answers)) applyIntake(body.answers);
+        if (body.followUp) {
+          setIntakeFollowUp(body.followUp);
+          setIntakeNote(body.notice || "Filled what was in the chat. Send the follow-up for the rest.");
+        } else {
+          setIntakeNote(body.notice || "Filled from the WhatsApp chat.");
+        }
+        return;
+      }
+      if (body?.error) {
+        setIntakeNote(body.error);
+        return;
+      }
+    } catch {
+      // Fall through to the local numbered parser.
+    } finally {
+      setIntakeBusy(false);
+    }
+    const answers = parseIntake(chat, patient);
+    if (!intakeLooksFilled(answers)) {
+      setIntakeNote("Could not read that chat. Paste the patient's reply.");
+      return;
+    }
+    applyIntake(answers);
+    setIntakeNote("Filled from the WhatsApp reply.");
   }
 
   async function persist(next = stateRef.current) {
@@ -516,8 +671,8 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
     y += 8;
     write(`${patient.name}, ${patient.sex.toLowerCase()}${ageText ? `, ${ageText}` : ""}`, 20, "600");
     write(todayLabel(), 18, "500", "#5b5870");
-    if (state.allergies.trim()) write(`Allergies: ${state.allergies.trim()}`, 18);
-    if (state.currentMeds.trim()) write(`Current medicines: ${state.currentMeds.trim()}`, 18);
+    if (allergiesText) write(`Allergies: ${allergiesText}`, 18);
+    if (medsText) write(`Current medicines: ${medsText}`, 18);
     for (const warning of comboWarnings) write(warning, 18, "600", "#8f1d1d");
     y += 8;
     write(currentCase.label, 20, "700");
@@ -677,16 +832,32 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
       </header>
 
       {tab === "consult" ? (
+        <nav className="dp-jumpnav" aria-label="Patient sections">
+          <a href="#dp-profile">Profile</a>
+          <a href="#dp-rx">Prescription</a>
+          <a href="#dp-products">Products</a>
+          <a href="#dp-sheet">Sheet</a>
+          <a href="#dp-notes">Notes</a>
+        </nav>
+      ) : null}
+
+      {tab === "consult" ? (
         <>
           <section className="dp-block dp-block--hero">
             <div className="dp-inner dp-hero">
             <div className="dp-facewrap">
-              <button type="button" className="dp-facebtn" onClick={() => { setZoom(1); setViewer({ src: fileUrl(patient.photo), alt: patient.name }); }}>
-                <img className="dp-face" src={fileUrl(patient.photo)} alt={patient.name} />
-              </button>
-              <button type="button" className="dp-link" onClick={() => setCompareOpen(true)}>
-                {scans.length > 1 ? "Compare old and new scans" : "Zoom photo"}
-              </button>
+              {patient.photo ? (
+                <>
+                  <button type="button" className="dp-facebtn" onClick={() => { setZoom(1); setViewer({ src: fileUrl(patient.photo), alt: patient.name }); }}>
+                    <img className="dp-face" src={fileUrl(patient.photo)} alt={patient.name} />
+                  </button>
+                  <button type="button" className="dp-link" onClick={() => setCompareOpen(true)}>
+                    {scans.length > 1 ? "Compare old and new scans" : "Zoom photo"}
+                  </button>
+                </>
+              ) : (
+                <p className="dp-note">No scan photo yet.</p>
+              )}
             </div>
             <div>
               <h1>{patient.name}</h1>
@@ -719,12 +890,64 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
             </div>
           </section>
 
-          <section className="dp-block dp-block--profile">
+          <section id="dp-profile" className="dp-block dp-block--profile">
             <div className="dp-inner">
-            <h2>Profile</h2>
+            <div className="dp-profile__head">
+              <h2>Profile</h2>
+              <a
+                className="dp-askbtn"
+                href={intakeWhatsAppUrl(patient)}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Ask details
+              </a>
+            </div>
+            <label className="dp-row dp-row--area dp-paste">
+              <span>Paste WhatsApp chat</span>
+              <textarea
+                value={intakePaste}
+                onChange={(e) => setIntakePaste(e.target.value)}
+                placeholder="Paste the patient's reply here"
+                rows={5}
+              />
+            </label>
+            <button type="button" className="dp-textbtn" onClick={() => void fillFromReply()} disabled={intakeBusy}>
+              {intakeBusy ? "Reading chat…" : "Fill panel from chat"}
+            </button>
+            {intakeNote ? <p className="dp-hint">{intakeNote}</p> : null}
+            {intakeFollowUp ? (
+              <div className="dp-follow">
+                <label className="dp-row dp-row--area">
+                  <span>Next WhatsApp message</span>
+                  <textarea value={intakeFollowUp} readOnly rows={3} />
+                </label>
+                <div className="dp-follow__actions">
+                  <button
+                    type="button"
+                    className="dp-textbtn"
+                    onClick={() => {
+                      void navigator.clipboard.writeText(intakeFollowUp);
+                      setIntakeNote("Follow-up copied. Paste it into WhatsApp.");
+                    }}
+                  >
+                    Copy follow-up
+                  </button>
+                  <a
+                    className="dp-askbtn"
+                    href={intakeWhatsAppUrl(patient, intakeFollowUp)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Send follow-up
+                  </a>
+                </div>
+              </div>
+            ) : null}
             <div className="dp-profile__top">
               <label className="dp-row dp-row--age">
                 <span>Age</span>
+                <NotConfirmed show={flags.age} onConfirm={() => answer("age")} />
                 <input
                   inputMode="numeric"
                   pattern="[0-9]*"
@@ -734,7 +957,7 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
                   onChange={(e) => {
                     const age = readAge(e.target.value);
                     const years = ageYears(age);
-                    update({ age, under18: years !== null ? years < 18 : state.under18 });
+                    answer("age", { age, under18: years !== null ? years < 18 : state.under18 });
                   }}
                 />
               </label>
@@ -743,9 +966,10 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
                   <input
                     type="checkbox"
                     checked={pregnant}
-                    onChange={(e) => update({ pregnant: e.target.checked })}
+                    onChange={(e) => answer("pregnant", { pregnant: e.target.checked })}
                   />
                   Pregnant or breastfeeding
+                  <NotConfirmed show={flags.pregnant} onConfirm={() => answer("pregnant")} />
                 </label>
               ) : null}
             </div>
@@ -753,48 +977,57 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
             <div className="dp-history">
               <label className="dp-row">
                 <span>Allergies</span>
+                <NotConfirmed show={flags.allergies} onConfirm={() => answer("allergies")} />
                 <textarea
                   value={state.allergies}
                   placeholder="Not mentioned yet"
                   rows={2}
-                  onChange={(e) => update({ allergies: e.target.value })}
+                  onChange={(e) => answer("allergies", { allergies: e.target.value })}
                 />
               </label>
               <label className="dp-row">
                 <span>Current medicines taken</span>
+                <NotConfirmed show={flags.currentMeds} onConfirm={() => answer("currentMeds")} />
                 <textarea
                   value={state.currentMeds}
                   placeholder="Not mentioned yet"
                   rows={2}
-                  onChange={(e) => update({ currentMeds: e.target.value })}
+                  onChange={(e) => answer("currentMeds", { currentMeds: e.target.value })}
                 />
               </label>
             </div>
             <h3>Current routine</h3>
+            <NotConfirmed show={flags.routine} onConfirm={() => answer("routine")} />
             {patient.usesNote ? <p className="dp-note">{patient.usesNote}</p> : null}
             <div className="dp-uses">
               {usesSorted.map((item) => (
-                <label key={item.id} className="dp-row dp-row--routine">
+                <div key={item.id}>
+                <label className="dp-row dp-row--routine">
                   <span className="dp-uses__label">
                     {item.image ? <img src={item.image} alt="" /> : null}
                     <span>
                       {item.label}
                       {item.status ? <em className={statusClass(item.status)}>{item.status}</em> : null}
+                      {item.whenUsed ? <small>{WHEN_USED[item.whenUsed]}</small> : null}
+                      {item.purpose ? <small>For: {item.purpose}</small> : null}
                       {item.detail ? <small>{item.detail}</small> : null}
                     </span>
                   </span>
                   <input
                     value={state.uses[item.id] ?? ""}
                     placeholder="Not mentioned yet"
-                    onChange={(e) => update({ uses: { ...state.uses, [item.id]: e.target.value } })}
+                    onChange={(e) => answer(`use:${item.id}`, { uses: { ...state.uses, [item.id]: e.target.value } })}
                   />
                 </label>
+                <NotConfirmed show={flags[`use:${item.id}`]} onConfirm={() => answer(`use:${item.id}`)} />
+                <ProductRating item={item} />
+                </div>
               ))}
             </div>
             </div>
           </section>
 
-          <section className="dp-rx dp-block dp-block--rx">
+          <section id="dp-rx" className="dp-rx dp-block dp-block--rx">
             <div className="dp-inner">
             <div className="dp-rx__head dp-rx__head--case">
               <h2>Prescription</h2>
@@ -812,6 +1045,7 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
                 </select>
               </label>
             </div>
+            {unconfirmed.length ? <p className="dp-warn">Not confirmed: {unconfirmed.join(", ")}. Check before prescribing.</p> : null}
             <ul className="dp-meds">
               {CASE_MEDICINES[state.caseId].map((id) => {
                 const med = medicineById(id)!;
@@ -858,6 +1092,7 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
             </ul>
             <label className="dp-row">
               <span>Another medicine</span>
+              <span className="dp-hint-inline">Strength and directions, e.g. Azelaic acid 20% — once daily</span>
               <input
                 className="dp-extra"
                 value={state.extraMed}
@@ -890,7 +1125,7 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
             </div>
           </section>
 
-          <section className="dp-block dp-block--products">
+          <section id="dp-products" className="dp-block dp-block--products">
             <div className="dp-inner">
             <div className="dp-rx__head">
               <h2>Products</h2>
@@ -912,7 +1147,7 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
             </div>
           </section>
 
-          <section className="dp-sheet dp-block dp-block--sheet">
+          <section id="dp-sheet" className="dp-sheet dp-block dp-block--sheet">
             <div className="dp-inner">
             <h2>Prescription sheet</h2>
             <div className="dp-sheet__fields">
@@ -964,10 +1199,10 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
                 </p>
                 <p>{todayLabel()}</p>
               </div>
-              {state.allergies.trim() || state.currentMeds.trim() ? (
+              {allergiesText || medsText ? (
                 <div className="dp-paper__history">
-                  {state.allergies.trim() ? <p>Allergies: {state.allergies.trim()}</p> : null}
-                  {state.currentMeds.trim() ? <p>Current medicines: {state.currentMeds.trim()}</p> : null}
+                  {allergiesText ? <p>Allergies: {allergiesText}</p> : null}
+                  {medsText ? <p>Current medicines: {medsText}</p> : null}
                 </div>
               ) : null}
               {comboWarnings.length ? (
@@ -1077,7 +1312,7 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
             </div>
           </section>
 
-          <section className="dp-block dp-block--notes">
+          <section id="dp-notes" className="dp-block dp-block--notes">
             <div className="dp-inner">
               <h2>Notes</h2>
               <p className="dp-note">Stays off the patient sheet and WhatsApp.</p>
@@ -1100,14 +1335,16 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
           <div className="dp-haut__grid">
             {patient.scores.map((score) => (
               <article key={score.key}>
-                <button type="button" className="dp-facebtn" onClick={() => { setZoom(1); setViewer({ src: fileUrl(`${patient.id}/haut/${score.key}.jpg`), alt: `${score.label} marks` }); }}>
-                  <img src={fileUrl(`${patient.id}/haut/${score.key}.jpg`)} alt={`${score.label} marks`} />
-                </button>
+                {patient.hautImages === false ? null : (
+                  <button type="button" className="dp-facebtn" onClick={() => { setZoom(1); setViewer({ src: fileUrl(`${patient.id}/haut/${score.key}.jpg`), alt: `${score.label} marks` }); }}>
+                    <img src={fileUrl(`${patient.id}/haut/${score.key}.jpg`)} alt={`${score.label} marks`} />
+                  </button>
+                )}
                 <h2>
                   <span className={`dp-score--${scoreTone(score.score)}`}>{score.score}</span> {score.label}
                 </h2>
                 <p>
-                  {score.severity}. {score.note}
+                  {[score.severity, score.note].filter(Boolean).join(". ")}
                 </p>
               </article>
             ))}
@@ -1162,6 +1399,15 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
               <img src={viewer.src} alt={viewer.alt} style={{ transform: `scale(${zoom})` }} />
             </div>
           </div>
+        </div>
+      ) : null}
+
+      {tab === "consult" ? (
+        <div className="dp-savebar">
+          <span role="status">{savedNote || "Autosaves as you type"}</span>
+          <button type="button" onClick={() => void persist()}>
+            Save now
+          </button>
         </div>
       ) : null}
     </main>

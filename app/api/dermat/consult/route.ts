@@ -1,9 +1,13 @@
 import { connection } from "next/server";
 import { NextResponse } from "next/server";
 import { readConsult, readDoctorSave, writeConsult } from "@/lib/dermat/consults";
+import { patientById } from "@/lib/dermat/patients";
+import { denyDermatRequest } from "@/lib/dermat/session";
 
 export async function GET(request: Request) {
   await connection();
+  const denied = await denyDermatRequest(request);
+  if (denied) return denied;
   const id = new URL(request.url).searchParams.get("id") ?? "";
   const record = await readConsult(id);
   const doctor = await readDoctorSave();
@@ -19,6 +23,8 @@ export async function GET(request: Request) {
 
 export async function PUT(request: Request) {
   await connection();
+  const denied = await denyDermatRequest(request);
+  if (denied) return denied;
   const body = (await request.json().catch(() => null)) as {
     id?: string;
     consult?: unknown;
@@ -26,6 +32,7 @@ export async function PUT(request: Request) {
     baseSavedAt?: unknown;
   } | null;
   if (!body?.id) return NextResponse.json({ error: "Missing patient" }, { status: 400 });
+  if (!(await patientById(body.id))) return NextResponse.json({ error: "Unknown patient" }, { status: 404 });
   const baseSavedAt = typeof body.baseSavedAt === "number" ? body.baseSavedAt : 0;
   const result = await writeConsult(body.id, body.consult, body.doctor, baseSavedAt);
   if (!result.ok) {

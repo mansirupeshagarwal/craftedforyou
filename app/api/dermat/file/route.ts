@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { get } from "@vercel/blob";
 import { NextResponse } from "next/server";
+import { denyDermatRequest } from "@/lib/dermat/session";
 
 const ROOT = path.join(process.cwd(), "private", "dermat");
 
@@ -11,7 +12,7 @@ function badPath(rel: string) {
 
 async function localFile(rel: string) {
   const file = path.join(ROOT, rel);
-  if (!file.startsWith(ROOT)) return null;
+  if (!file.startsWith(ROOT + path.sep)) return null;
   try {
     return await readFile(file);
   } catch {
@@ -19,10 +20,26 @@ async function localFile(rel: string) {
   }
 }
 
+const IMAGE_TYPES: Record<string, string> = {
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".png": "image/png",
+  ".webp": "image/webp",
+};
+
+function imageContentType(rel: string) {
+  const lower = rel.toLowerCase();
+  const ext = Object.keys(IMAGE_TYPES).find((k) => lower.endsWith(k));
+  return ext ? IMAGE_TYPES[ext] : null;
+}
+
 export async function GET(request: Request) {
+  const denied = await denyDermatRequest(request);
+  if (denied) return denied;
   const url = new URL(request.url);
   const rel = url.searchParams.get("p") ?? "";
-  if (badPath(rel) || !rel.endsWith(".jpg")) {
+  const contentType = imageContentType(rel);
+  if (badPath(rel) || !contentType) {
     return NextResponse.json({ error: "Bad path" }, { status: 400 });
   }
 
@@ -30,7 +47,8 @@ export async function GET(request: Request) {
   if (local) {
     return new NextResponse(local, {
       headers: {
-        "Content-Type": rel.endsWith(".json") ? "application/json" : "image/jpeg",
+        "Content-Type": contentType,
+        "X-Content-Type-Options": "nosniff",
         "Cache-Control": "private, max-age=3600",
       },
     });
@@ -43,7 +61,8 @@ export async function GET(request: Request) {
 
   return new NextResponse(blob.stream, {
     headers: {
-      "Content-Type": blob.blob.contentType || "image/jpeg",
+      "Content-Type": contentType,
+      "X-Content-Type-Options": "nosniff",
       "Cache-Control": "private, max-age=3600",
     },
   });

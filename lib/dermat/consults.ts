@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { get, put } from "@vercel/blob";
-import { PATIENT_IDS } from "./patients";
+import { deleteFile } from "./store";
 
 const LOCAL_DIR = path.join(process.cwd(), "private", "dermat", "consults");
 const BLOB_DIR = "dermat/consults";
@@ -18,8 +18,8 @@ export type ConsultRecord = {
   doctor: DoctorSave;
 };
 
-function isPatientId(id: string): id is (typeof PATIENT_IDS)[number] {
-  return (PATIENT_IDS as readonly string[]).includes(id);
+function isPatientId(id: string): boolean {
+  return /^[a-z0-9][a-z0-9-]{0,63}$/.test(id);
 }
 
 function clip(value: unknown, max: number) {
@@ -44,7 +44,7 @@ export function cleanConsult(value: unknown) {
   const uses = asRecord(consult.uses);
   const rx = asRecord(consult.rx);
   const doses = asRecord(consult.doses);
-  return {
+  const cleaned: Record<string, unknown> = {
     ...consult,
     age: clip(consult.age, 3),
     allergies: clip(consult.allergies, 2000),
@@ -67,7 +67,12 @@ export function cleanConsult(value: unknown) {
         return [key.slice(0, 40), { dose: clip(line.dose, 200), frequency: clip(line.frequency, 200), days: clip(line.days, 80) }];
       }),
     ),
+    notConfirmed: Object.fromEntries(
+      Object.entries(asRecord(consult.notConfirmed)).filter(([key, item]) => key.length <= 60 && typeof item === "boolean"),
+    ),
   };
+  // A field nobody has saved stays absent, so the panel can use its own default.
+  return Object.fromEntries(Object.entries(cleaned).filter(([key]) => key in consult));
 }
 
 async function localStoreReady() {
@@ -156,4 +161,37 @@ export async function writeConsult(id: string, consult: unknown, doctor: unknown
   await writeJson(`${id}.json`, record);
   await writeJson("doctor.json", nextDoctor);
   return { ok: true as const, record };
+}
+
+/**
+ * Changes part of a consult and keeps the rest. A failed read stops the save,
+ * so a storage error can never replace a prescription with a blank one.
+ */
+export async function patchConsult(id: string, change: (consult: Record<string, unknown>) => Record<string, unknown> | null) {
+  if (!isPatientId(id)) throw new Error("Unsafe patient ID");
+  let raw: Record<string, unknown> = {};
+  if (await localStoreReady()) {
+    try {
+      raw = asRecord(JSON.parse(await readFile(path.join(LOCAL_DIR, `${id}.json`), "utf8")));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+  } else {
+    const blob = await get(`${BLOB_DIR}/${id}.json`, { access: "private", useCache: false });
+    if (blob && blob.statusCode !== 200) throw new Error(`Unexpected consult status ${blob.statusCode}`);
+    if (blob) raw = asRecord(JSON.parse(await new Response(blob.stream).text()));
+  }
+  const next = change(cleanConsult(raw.consult));
+  if (!next) return;
+  const record: ConsultRecord = {
+    savedAt: Date.now(),
+    consult: cleanConsult(next),
+    doctor: raw.doctor ? cleanDoctor(raw.doctor) : await readDoctorSave(),
+  };
+  await writeJson(`${id}.json`, record);
+}
+
+export async function deleteConsult(id: string) {
+  if (!isPatientId(id)) throw new Error("Unsafe patient ID");
+  await deleteFile(`consults/${id}.json`);
 }

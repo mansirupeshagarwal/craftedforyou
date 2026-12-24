@@ -24,7 +24,8 @@ export default function LoginClient() {
       setError("Wrong password.");
       return;
     }
-    router.replace(params.get("next") || "/dermat");
+    const next = params.get("next") ?? "";
+    router.replace(/^\/dermat(\/|$)/.test(next) ? next : "/dermat");
     router.refresh();
   }
 

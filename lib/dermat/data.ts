@@ -12,6 +12,13 @@ export type UseNow = {
   id: string;
   label: string;
   status?: string;
+  purpose?: string;
+  whenUsed?: "morning" | "night" | "both";
+  /** 1 to 5, where 5 is best. */
+  rating?: number;
+  ratingReason?: string;
+  ratedBy?: "Claude" | "Doctor";
+  recommendReplace?: boolean;
   name: string;
   detail?: string;
   image?: string;
@@ -80,6 +87,8 @@ export type Patient = {
   notes: string[];
   hautIntro: string;
   scores: Score[];
+  /** False when there are no Haut overlay photos for these scores. */
+  hautImages?: boolean;
   noConcern: string;
   photo: string;
   scans?: { label: string; photo: string }[];

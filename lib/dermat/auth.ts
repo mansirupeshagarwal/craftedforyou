@@ -29,3 +29,15 @@ export function dermatCookieMatches(value: string | undefined) {
   if (!expected || !value) return false;
   return safeEqual(value, expected);
 }
+
+export function dermatApiToken() {
+  return process.env.DERMAT_API_TOKEN?.trim() ?? "";
+}
+
+export function dermatBearerMatches(authHeader: string | null) {
+  const expected = dermatApiToken();
+  if (!expected || !authHeader) return false;
+  const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
+  if (!match) return false;
+  return safeEqual(match[1].trim(), expected);
+}

@@ -1,15 +1,13 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { PATIENT_IDS, patientById } from "@/lib/dermat/patients";
+import { patientById } from "@/lib/dermat/patients";
+import { requireDermatPage } from "@/lib/dermat/session";
 import PatientPanel from "../PatientPanel";
-
-export function generateStaticParams() {
-  return PATIENT_IDS.map((id) => ({ id }));
-}
 
 async function PatientLoader({ params }: { params: Promise<{ id: string }> }) {
   await connection();
+  await requireDermatPage();
   const { id } = await params;
   const patient = await patientById(id);
   if (!patient) notFound();
