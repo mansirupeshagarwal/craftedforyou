@@ -285,6 +285,8 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
   const dirtyRef = useRef(false);
   const skipSaveRef = useRef(true);
   const readyRef = useRef(false);
+  const retryTimerRef = useRef<number | null>(null);
+  const retryCountRef = useRef(0);
   const scans = patient.scans?.length ? patient.scans : patient.photo ? [{ label: patient.scanned, photo: patient.photo }] : [];
   stateRef.current = state;
 
@@ -352,8 +354,13 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
       });
     }, 4000);
 
-    const onShow = () => {
-      if (document.visibilityState === "visible" && readyRef.current && !dirtyRef.current) {
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") {
+        // Tab/app was backgrounded: flush the pending autosave now instead of waiting out the debounce.
+        if (readyRef.current && dirtyRef.current) void persist(stateRef.current);
+        return;
+      }
+      if (readyRef.current && !dirtyRef.current) {
         pullRemote(true).then((remote) => {
           if (!remote?.consult || dirtyRef.current) return;
           if (remote.savedAt > savedAtRef.current) {
@@ -363,12 +370,18 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
         });
       }
     };
-    document.addEventListener("visibilitychange", onShow);
+    const onPageHide = () => {
+      if (readyRef.current && dirtyRef.current) void persist(stateRef.current, true);
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", onPageHide);
 
     return () => {
       cancelled = true;
       window.clearInterval(poll);
-      document.removeEventListener("visibilitychange", onShow);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pagehide", onPageHide);
+      if (retryTimerRef.current) window.clearTimeout(retryTimerRef.current);
     };
   }, [patient]);
 
@@ -379,6 +392,12 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
     }
     if (!readyRef.current) return;
     dirtyRef.current = true;
+    retryCountRef.current = 0;
+    if (retryTimerRef.current) {
+      window.clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+    setSavedNote("Saving…");
     // Save to this device immediately, so a closed tab never loses the last edit.
     localStorage.setItem(storageKey(patient.id), JSON.stringify(state));
     const timer = window.setTimeout(() => {
@@ -543,20 +562,42 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
     setIntakeNote("Filled from the WhatsApp reply.");
   }
 
-  async function persist(next = stateRef.current) {
+  function scheduleRetry(next: Saved) {
+    if (retryCountRef.current >= 5) return;
+    retryCountRef.current += 1;
+    if (retryTimerRef.current) window.clearTimeout(retryTimerRef.current);
+    retryTimerRef.current = window.setTimeout(() => {
+      retryTimerRef.current = null;
+      if (JSON.stringify(stateRef.current) === JSON.stringify(next)) void persist(next);
+    }, 3000);
+  }
+
+  async function persist(next = stateRef.current, keepalive = false) {
+    if (retryTimerRef.current) {
+      window.clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
     localStorage.setItem(storageKey(patient.id), JSON.stringify(next));
     writeDoctor({ doctorName: next.doctorName, regNo: next.regNo, signature: next.signature });
     setSavedNote("Saving…");
-    const res = await fetch("/api/dermat/consult", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        id: patient.id,
-        consult: next,
-        doctor: { doctorName: next.doctorName, regNo: next.regNo, signature: next.signature },
-        baseSavedAt: savedAtRef.current,
-      }),
-    });
+    let res: Response;
+    try {
+      res = await fetch("/api/dermat/consult", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        keepalive,
+        body: JSON.stringify({
+          id: patient.id,
+          consult: next,
+          doctor: { doctorName: next.doctorName, regNo: next.regNo, signature: next.signature },
+          baseSavedAt: savedAtRef.current,
+        }),
+      });
+    } catch {
+      setSavedNote("Could not save. Retrying…");
+      scheduleRetry(next);
+      return;
+    }
     const body = (await res.json().catch(() => null)) as {
       savedAt?: number;
       consult?: Partial<Saved> | null;
@@ -573,13 +614,19 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
       return;
     }
     if (!res.ok || !body?.savedAt) {
-      setSavedNote("Could not save. Check the connection.");
+      setSavedNote("Could not save. Retrying…");
+      scheduleRetry(next);
       return;
     }
     savedAtRef.current = body.savedAt;
     localStorage.setItem(savedAtKey(patient.id), String(body.savedAt));
-    dirtyRef.current = false;
-    setSavedNote("Saved.");
+    retryCountRef.current = 0;
+    if (JSON.stringify(stateRef.current) === JSON.stringify(next)) {
+      dirtyRef.current = false;
+      setSavedNote("Saved.");
+    } else {
+      setSavedNote("Saving…");
+    }
   }
 
   function toggleMed(id: string) {
