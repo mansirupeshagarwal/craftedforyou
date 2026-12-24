@@ -70,6 +70,35 @@ export function cleanConsult(value: unknown) {
     notConfirmed: Object.fromEntries(
       Object.entries(asRecord(consult.notConfirmed)).filter(([key, item]) => key.length <= 60 && typeof item === "boolean"),
     ),
+    rxPhoto: clip(consult.rxPhoto, 400),
+    generalInstructions: clip(consult.generalInstructions, 2000),
+    useImages: Object.fromEntries(
+      Object.entries(asRecord(consult.useImages)).map(([key, item]) => [key.slice(0, 60), clip(item, 400)]),
+    ),
+    extraUses: Array.isArray(consult.extraUses)
+      ? consult.extraUses.slice(0, 30).map((item) => {
+          const row = asRecord(item);
+          return {
+            id: clip(row.id, 60),
+            label: clip(row.label, 120),
+            name: clip(row.name, 200),
+            image: clip(row.image, 400),
+          };
+        })
+      : [],
+    rxItems: Array.isArray(consult.rxItems)
+      ? consult.rxItems.slice(0, 30).map((item) => {
+          const row = asRecord(item);
+          return {
+            id: clip(row.id, 60),
+            name: clip(row.name, 200),
+            when: clip(row.when, 80),
+            duration: clip(row.duration, 80),
+            instructions: clip(row.instructions, 500),
+            image: clip(row.image, 400),
+          };
+        })
+      : [],
   };
   // A field nobody has saved stays absent, so the panel can use its own default.
   return Object.fromEntries(Object.entries(cleaned).filter(([key]) => key in consult));

@@ -50,6 +50,22 @@ function ageYears(value: string) {
   return Number.isInteger(years) && years > 0 && years < 120 ? years : null;
 }
 
+type ExtraUseItem = {
+  id: string;
+  label: string;
+  name: string;
+  image: string;
+};
+
+type CustomRxItem = {
+  id: string;
+  name: string;
+  when: string;
+  duration: string;
+  instructions: string;
+  image: string;
+};
+
 type Saved = {
   caseId: CaseId;
   selectedMeds: string[];
@@ -57,9 +73,14 @@ type Saved = {
   rx: Record<string, RxLine>;
   extraMed: string;
   extraRx: RxLine;
+  rxPhoto: string;
+  generalInstructions: string;
+  rxItems: CustomRxItem[];
   morning: RoutineItem[];
   night: RoutineItem[];
   uses: Record<string, string>;
+  useImages: Record<string, string>;
+  extraUses: ExtraUseItem[];
   callTime: string;
   age: string;
   under18: boolean;
@@ -170,6 +191,11 @@ function hydrateSaved(patient: Patient, saved: Partial<Saved> & { pregnant?: unk
     doctorNotes: merged,
     rx: { ...(saved.rx ?? {}) },
     uses: { ...next.uses, ...(saved.uses ?? {}) },
+    useImages: { ...(saved.useImages ?? {}) },
+    extraUses: Array.isArray(saved.extraUses) ? saved.extraUses : [],
+    rxItems: Array.isArray(saved.rxItems) ? saved.rxItems : [],
+    rxPhoto: typeof saved.rxPhoto === "string" ? saved.rxPhoto : "",
+    generalInstructions: typeof saved.generalInstructions === "string" ? saved.generalInstructions : "",
     notConfirmed: { ...(saved.notConfirmed ?? {}) },
     doctorName: doctor.doctorName || rest.doctorName || next.doctorName,
     regNo: doctor.regNo || rest.regNo || next.regNo,
@@ -195,9 +221,14 @@ function defaultState(patient: Patient): Saved {
     rx: {},
     extraMed: "",
     extraRx: { dose: "", frequency: "", days: "" },
+    rxPhoto: "",
+    generalInstructions: "",
+    rxItems: [],
     morning: patient.morning.map((x) => ({ ...x })),
     night: patient.night.map((x) => ({ ...x })),
     uses: Object.fromEntries(patient.usesNow.map((u) => [u.id, u.name])),
+    useImages: {},
+    extraUses: [],
     callTime: patient.callLabel ?? "",
     age: "",
     under18: false,
@@ -471,6 +502,49 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
     update({ consultNotes: value, doctorNotes: value });
   }
 
+  async function uploadPhoto(file: File, kind: "rx" | "product" | "current") {
+    setSavedNote("Uploading photo…");
+    const form = new FormData();
+    form.append("image", file);
+    form.append("kind", kind);
+    const res = await fetch(`/api/dermat/patients/${encodeURIComponent(patient.id)}/upload`, {
+      method: "POST",
+      body: form,
+    });
+    const body = (await res.json().catch(() => null)) as { url?: string; error?: string } | null;
+    if (!res.ok || !body?.url) {
+      setSavedNote(body?.error || "Could not upload photo.");
+      return null;
+    }
+    return body.url;
+  }
+
+  function addExtraUse() {
+    const id = `u-${Date.now().toString(36)}`;
+    update({ extraUses: [...state.extraUses, { id, label: "Serum", name: "", image: "" }] });
+  }
+
+  function updateExtraUse(id: string, patch: Partial<ExtraUseItem>) {
+    update({ extraUses: state.extraUses.map((item) => (item.id === id ? { ...item, ...patch } : item)) });
+  }
+
+  function removeExtraUse(id: string) {
+    update({ extraUses: state.extraUses.filter((item) => item.id !== id) });
+  }
+
+  function addRxItem() {
+    const id = `rx-${Date.now().toString(36)}`;
+    update({ rxItems: [...state.rxItems, { id, name: "", when: "Morning and night", duration: "1 month", instructions: "", image: "" }] });
+  }
+
+  function updateRxItem(id: string, patch: Partial<CustomRxItem>) {
+    update({ rxItems: state.rxItems.map((item) => (item.id === id ? { ...item, ...patch } : item)) });
+  }
+
+  function removeRxItem(id: string) {
+    update({ rxItems: state.rxItems.filter((item) => item.id !== id) });
+  }
+
   function applyIntake(answers: IntakeAnswers) {
     const next = { ...stateRef.current };
     const confirmed: Record<string, boolean> = {};
@@ -724,7 +798,14 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
     y += 8;
     write(currentCase.label, 20, "700");
     write("Prescription", 18, "700");
-    if (state.selectedMeds.length === 0 && !state.extraMed.trim()) write("No prescription medicine.", 18);
+    if (state.generalInstructions.trim()) write(`General instructions: ${state.generalInstructions.trim()}`, 17);
+    const activeRxItems = state.rxItems.filter((item) => item.name.trim());
+    if (state.selectedMeds.length === 0 && activeRxItems.length === 0 && !state.extraMed.trim()) write("No prescription medicine.", 18);
+    for (const item of activeRxItems) {
+      write(item.name.trim(), 18, "700");
+      const detail = [item.when, item.duration, item.instructions].map((s) => s.trim()).filter(Boolean).join(" · ");
+      if (detail) write(detail, 16, "500", "#5b5870");
+    }
     for (const id of state.selectedMeds) {
       const med = medicineById(id)!;
       const line = rxLine(id);
@@ -1047,30 +1128,113 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
             <NotConfirmed show={flags.routine} onConfirm={() => answer("routine")} />
             {patient.usesNote ? <p className="dp-note">{patient.usesNote}</p> : null}
             <div className="dp-uses">
-              {usesSorted.map((item) => (
-                <div key={item.id}>
-                <label className="dp-row dp-row--routine">
-                  <span className="dp-uses__label">
-                    {item.image ? <img src={item.image} alt="" /> : null}
-                    <span>
-                      {item.label}
-                      {item.status ? <em className={statusClass(item.status)}>{item.status}</em> : null}
-                      {item.whenUsed ? <small>{WHEN_USED[item.whenUsed]}</small> : null}
-                      {item.purpose ? <small>For: {item.purpose}</small> : null}
-                      {item.detail ? <small>{item.detail}</small> : null}
-                    </span>
-                  </span>
-                  <input
-                    value={state.uses[item.id] ?? ""}
-                    placeholder="Not mentioned yet"
-                    onChange={(e) => answer(`use:${item.id}`, { uses: { ...state.uses, [item.id]: e.target.value } })}
-                  />
-                </label>
-                <NotConfirmed show={flags[`use:${item.id}`]} onConfirm={() => answer(`use:${item.id}`)} />
-                <ProductRating item={item} />
+              {usesSorted.map((item) => {
+                const imgSrc = state.useImages[item.id] || item.image;
+                return (
+                  <div key={item.id} className="dp-usecard">
+                    <label className="dp-row dp-row--routine">
+                      <span className="dp-uses__label">
+                        {imgSrc ? (
+                          <button
+                            type="button"
+                            className="dp-thumbbtn"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              setZoom(1);
+                              setViewer({ src: imgSrc, alt: state.uses[item.id] || item.label });
+                            }}
+                          >
+                            <img src={imgSrc} alt="" />
+                          </button>
+                        ) : null}
+                        <span>
+                          {item.label}
+                          {item.status ? <em className={statusClass(item.status)}>{item.status}</em> : null}
+                          {item.whenUsed ? <small>{WHEN_USED[item.whenUsed]}</small> : null}
+                          {item.purpose ? <small>For: {item.purpose}</small> : null}
+                          {item.detail ? <small>{item.detail}</small> : null}
+                        </span>
+                      </span>
+                      <input
+                        value={state.uses[item.id] ?? ""}
+                        placeholder="Not mentioned yet"
+                        onChange={(e) => answer(`use:${item.id}`, { uses: { ...state.uses, [item.id]: e.target.value } })}
+                      />
+                    </label>
+                    <div className="dp-cardbar">
+                      <label className="dp-uploadbtn">
+                        {imgSrc ? "Change photo" : "Add photo"}
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            e.target.value = "";
+                            if (!file) return;
+                            const url = await uploadPhoto(file, "current");
+                            if (url) update({ useImages: { ...state.useImages, [item.id]: url } });
+                          }}
+                        />
+                      </label>
+                      <NotConfirmed show={flags[`use:${item.id}`]} onConfirm={() => answer(`use:${item.id}`)} />
+                    </div>
+                    <ProductRating item={item} />
+                  </div>
+                );
+              })}
+              {state.extraUses.map((item) => (
+                <div key={item.id} className="dp-usecard dp-usecard--extra">
+                  <div className="dp-extrause__row">
+                    {item.image ? (
+                      <button
+                        type="button"
+                        className="dp-thumbbtn"
+                        onClick={() => {
+                          setZoom(1);
+                          setViewer({ src: item.image, alt: item.name || item.label });
+                        }}
+                      >
+                        <img src={item.image} alt="" />
+                      </button>
+                    ) : null}
+                    <div className="dp-extrause__fields">
+                      <input
+                        value={item.label}
+                        placeholder="Type (e.g. Serum, Face wash)"
+                        onChange={(e) => updateExtraUse(item.id, { label: e.target.value })}
+                      />
+                      <input
+                        value={item.name}
+                        placeholder="Product name"
+                        onChange={(e) => updateExtraUse(item.id, { name: e.target.value })}
+                      />
+                    </div>
+                  </div>
+                  <div className="dp-cardbar">
+                    <label className="dp-uploadbtn">
+                      {item.image ? "Change photo" : "Add photo"}
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = "";
+                          if (!file) return;
+                          const url = await uploadPhoto(file, "current");
+                          if (url) updateExtraUse(item.id, { image: url });
+                        }}
+                      />
+                    </label>
+                    <button type="button" className="dp-removebtn" onClick={() => removeExtraUse(item.id)}>
+                      Remove
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
+            <button type="button" className="dp-textbtn" onClick={addExtraUse}>
+              + Add product
+            </button>
             </div>
           </section>
 
@@ -1137,16 +1301,135 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
                 );
               })}
             </ul>
-            <label className="dp-row">
-              <span>Another medicine</span>
-              <span className="dp-hint-inline">Strength and directions, e.g. Azelaic acid 20% — once daily</span>
-              <input
-                className="dp-extra"
-                value={state.extraMed}
-                onChange={(e) => update({ extraMed: e.target.value })}
-                placeholder="Strength and directions"
+            <div className="dp-rxphoto">
+              <div className="dp-rxphoto__head">
+                <strong>Dr. Reshma&apos;s prescription photo</strong>
+                <div className="dp-cardbar">
+                  <label className="dp-uploadbtn">
+                    {state.rxPhoto ? "Replace photo" : "Upload prescription photo"}
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = "";
+                        if (!file) return;
+                        const url = await uploadPhoto(file, "rx");
+                        if (url) update({ rxPhoto: url });
+                      }}
+                    />
+                  </label>
+                  {state.rxPhoto ? (
+                    <button type="button" className="dp-removebtn" onClick={() => update({ rxPhoto: "" })}>
+                      Remove
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+              {state.rxPhoto ? (
+                <button
+                  type="button"
+                  className="dp-rxphoto__preview"
+                  onClick={() => {
+                    setZoom(1);
+                    setViewer({ src: state.rxPhoto, alt: `${patient.name} — prescription` });
+                  }}
+                >
+                  <img src={state.rxPhoto} alt="Dr. Reshma's prescription" />
+                  <span>Tap to zoom</span>
+                </button>
+              ) : null}
+            </div>
+
+            <label className="dp-row dp-row--area">
+              <span>General instructions</span>
+              <textarea
+                value={state.generalInstructions}
+                onChange={(e) => update({ generalInstructions: e.target.value })}
+                placeholder="e.g. Strict sun protection"
+                rows={2}
               />
             </label>
+
+            <div className="dp-customrx">
+              <h3>Prescribed products &amp; medicines</h3>
+              {state.rxItems.map((item) => (
+                <div key={item.id} className="dp-customrx__card">
+                  <div className="dp-extrause__row">
+                    {item.image ? (
+                      <button
+                        type="button"
+                        className="dp-thumbbtn"
+                        onClick={() => {
+                          setZoom(1);
+                          setViewer({ src: item.image, alt: item.name || "Prescribed product" });
+                        }}
+                      >
+                        <img src={item.image} alt="" />
+                      </button>
+                    ) : null}
+                    <div className="dp-extrause__fields">
+                      <input
+                        value={item.name}
+                        placeholder="Product or medicine name (e.g. Photostable Gold sunscreen)"
+                        onChange={(e) => updateRxItem(item.id, { name: e.target.value })}
+                      />
+                      <div className="dp-rxline">
+                        <input
+                          value={item.when}
+                          placeholder="When (e.g. Morning and night)"
+                          onChange={(e) => updateRxItem(item.id, { when: e.target.value })}
+                        />
+                        <input
+                          value={item.duration}
+                          placeholder="Duration (e.g. 1 month)"
+                          onChange={(e) => updateRxItem(item.id, { duration: e.target.value })}
+                        />
+                        <input
+                          value={item.instructions}
+                          placeholder="Instructions (e.g. 20 min before sun)"
+                          onChange={(e) => updateRxItem(item.id, { instructions: e.target.value })}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                  <div className="dp-cardbar">
+                    <label className="dp-uploadbtn">
+                      {item.image ? "Change photo" : "Add photo"}
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = "";
+                          if (!file) return;
+                          const url = await uploadPhoto(file, "product");
+                          if (url) updateRxItem(item.id, { image: url });
+                        }}
+                      />
+                    </label>
+                    <button type="button" className="dp-removebtn" onClick={() => removeRxItem(item.id)}>
+                      Remove
+                    </button>
+                  </div>
+                </div>
+              ))}
+              <button type="button" className="dp-textbtn" onClick={addRxItem}>
+                + Add prescribed item
+              </button>
+            </div>
+
+            {state.extraMed.trim() ? (
+              <label className="dp-row">
+                <span>Another medicine (earlier note)</span>
+                <input
+                  className="dp-extra"
+                  value={state.extraMed}
+                  onChange={(e) => update({ extraMed: e.target.value })}
+                  placeholder="Strength and directions"
+                />
+              </label>
+            ) : null}
             {state.extraMed.trim() ? (
               <div className="dp-rxline">
                 <label className="dp-row">
@@ -1262,8 +1545,17 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
               <p className="dp-paper__case">{currentCase.label}</p>
               <div className="dp-paper__rx">
                 <p className="dp-rxmark">℞</p>
-                {state.selectedMeds.length === 0 && !state.extraMed ? <p>No prescription medicine.</p> : null}
+                {state.generalInstructions.trim() ? <p>{state.generalInstructions.trim()}</p> : null}
+                {state.selectedMeds.length === 0 && state.rxItems.filter((i) => i.name.trim()).length === 0 && !state.extraMed ? <p>No prescription medicine.</p> : null}
                 <ul>
+                  {state.rxItems
+                    .filter((item) => item.name.trim())
+                    .map((item) => (
+                      <li key={item.id}>
+                        <strong>{item.name}</strong>
+                        <span>{[item.when, item.duration, item.instructions].map((s) => s.trim()).filter(Boolean).join(" · ")}</span>
+                      </li>
+                    ))}
                   {state.selectedMeds.map((id) => {
                     const med = medicineById(id)!;
                     const line = rxLine(id);
