@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { CASES, type CaseId } from "@/lib/dermat/data";
+import type { CaseId } from "@/lib/dermat/data";
 
 type Subject = {
   id: string;
@@ -44,27 +44,26 @@ export default function SkaiadminImport() {
   const [error, setError] = useState("");
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [subjectId, setSubjectId] = useState("");
-  const [query, setQuery] = useState("");
-  const [hint, setHint] = useState("");
+  const [filter, setFilter] = useState("");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [sex, setSex] = useState<"Female" | "Male">("Female");
   const [caseId, setCaseId] = useState<CaseId>("A1");
-  const [callLabel, setCallLabel] = useState("");
 
-  async function loadSubjects(q = "") {
-    setLoading(true);
+  async function openPanel() {
+    setOpen(true);
     setError("");
+    if (subjects.length) return;
+    setLoading(true);
     try {
-      const res = await fetch(`/api/dermat/skaiadmin?q=${encodeURIComponent(q)}`, { cache: "no-store" });
+      const res = await fetch("/api/dermat/skaiadmin", { cache: "no-store" });
       const body = (await res.json().catch(() => null)) as { subjects?: Subject[]; error?: string } | null;
       if (!res.ok || !body?.subjects) {
         setError(body?.error || "Could not load profiles from skaiadmin.");
         return;
       }
       setSubjects(body.subjects);
-      if (body.subjects.length === 1) selectSubject(body.subjects[0]);
-      else if (body.subjects.length && !body.subjects.some((s) => s.id === subjectId)) selectSubject(body.subjects[0]);
+      if (body.subjects[0]) selectSubject(body.subjects[0]);
     } catch {
       setError("Could not reach skaiadmin.");
     } finally {
@@ -72,15 +71,8 @@ export default function SkaiadminImport() {
     }
   }
 
-  async function openPanel() {
-    setOpen(true);
-    if (!subjects.length) await loadSubjects("");
-  }
-
-  /** Fills sex (and name/phone when skaiadmin has them) and suggests the first sort from the lowest score. */
   function selectSubject(subject: Subject) {
     setSubjectId(subject.id);
-    setHint("");
     if (subject.biologicalSex?.toLowerCase() === "male") setSex("Male");
     else if (subject.biologicalSex?.toLowerCase() === "female") setSex("Female");
     if (subject.name && !isCodeName(subject.name)) setName(subject.name);
@@ -98,13 +90,9 @@ export default function SkaiadminImport() {
         const pigmentation = Math.min(byKey("pigmentation"), byKey("evenness"), byKey("dark-circles"));
         const category = acne <= pigmentation ? "A" : "P";
         const tier = lowest.score <= 40 ? "2" : "1";
-        const suggested = `${category}${tier}` as CaseId;
-        setCaseId(suggested);
-        setHint(
-          `Lowest score: ${lowest.label} ${lowest.score}/100 — suggested first sort: ${CASES.find((c) => c.id === suggested)?.label ?? suggested}. You can change it.`,
-        );
+        setCaseId(`${category}${tier}` as CaseId);
       } catch {
-        // The suggestion is a nicety; importing still works without it.
+        // Fallback caseId is fine; doctor can change it on the patient page.
       }
     })();
   }
@@ -117,7 +105,7 @@ export default function SkaiadminImport() {
       const res = await fetch("/api/dermat/skaiadmin", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ subjectId, name, phone, sex, caseId, callLabel }),
+        body: JSON.stringify({ subjectId, name, phone, sex, caseId }),
       });
       const body = (await res.json().catch(() => null)) as { url?: string; error?: string } | null;
       if (!res.ok || !body?.url) {
@@ -143,103 +131,61 @@ export default function SkaiadminImport() {
     );
   }
 
-  const selected = subjects.find((s) => s.id === subjectId);
-  const needsManualNamePhone = selected ? isCodeName(selected.name) && !selected.phone : false;
+  const needle = filter.trim().toLowerCase();
+  const visible = needle
+    ? subjects.filter((s) => `${optionLabel(s)} ${s.id}`.toLowerCase().includes(needle))
+    : subjects;
 
   return (
     <section className="dp-rxphoto" style={{ marginBottom: 20 }}>
       <div className="dp-rxphoto__head">
-        <strong>Pull profile from skaiadmin</strong>
+        <strong>Pull from skaiadmin</strong>
         <button type="button" className="dp-removebtn" onClick={() => setOpen(false)}>
           Close
         </button>
       </div>
-      <div className="dp-rxline" style={{ marginTop: 12 }}>
-        <label className="dp-row">
-          <span>Search name or phone</span>
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="e.g. Anshika or 75053…"
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                void loadSubjects(query);
-              }
-            }}
-          />
-        </label>
-        <button type="button" className="dp-textbtn" onClick={() => void loadSubjects(query)} disabled={loading}>
-          {loading ? "Searching…" : "Search"}
-        </button>
-        <button
-          type="button"
-          className="dp-textbtn"
-          onClick={() => {
-            setQuery("");
-            void loadSubjects("");
-          }}
-          disabled={loading}
-        >
-          Newest scans
-        </button>
-      </div>
+      {loading ? <p className="dp-note">Loading recent scans…</p> : null}
       {error ? <p className="dp-error">{error}</p> : null}
-      {!loading && !subjects.length ? <p className="dp-note">No scans match. Try a different search.</p> : null}
-      {subjects.length ? (
+      {!loading && subjects.length ? (
         <form onSubmit={onSubmit} style={{ display: "grid", gap: 10, marginTop: 12 }}>
+          <input
+            value={filter}
+            onChange={(e) => {
+              setFilter(e.target.value);
+              const q = e.target.value.trim().toLowerCase();
+              const next = q ? subjects.filter((s) => `${optionLabel(s)} ${s.id}`.toLowerCase().includes(q)) : subjects;
+              if (next[0] && !next.some((s) => s.id === subjectId)) selectSubject(next[0]);
+            }}
+            placeholder="Filter scans (date, sex, or #id)"
+            style={{ width: "100%", border: "1px solid rgba(31, 42, 77, 0.14)", borderRadius: 10, padding: "10px 12px", background: "#fff", font: "inherit" }}
+          />
           <label className="dp-row">
-            <span>skaiadmin profile</span>
+            <span>Scan</span>
             <select
               value={subjectId}
               onChange={(e) => {
-                const found = subjects.find((s) => s.id === e.target.value);
+                const found = visible.find((s) => s.id === e.target.value);
                 if (found) selectSubject(found);
               }}
             >
-              {subjects.map((s) => (
+              {visible.map((s) => (
                 <option key={s.id} value={s.id}>
                   {optionLabel(s)}
                 </option>
               ))}
             </select>
           </label>
-          {needsManualNamePhone ? (
-            <p className="dp-hint">This website scan has no name/phone saved in skaiadmin — type them below.</p>
-          ) : null}
-          {hint ? <p className="dp-hint">{hint}</p> : null}
-          <label className="dp-row">
-            <span>Patient name</span>
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Full name" required />
-          </label>
-          <label className="dp-row">
-            <span>Phone</span>
-            <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91 98765 43210" required />
-          </label>
           <div className="dp-rxline">
             <label className="dp-row">
-              <span>Sex</span>
-              <select value={sex} onChange={(e) => setSex(e.target.value as "Female" | "Male")}>
-                <option value="Female">Female</option>
-                <option value="Male">Male</option>
-              </select>
+              <span>Name</span>
+              <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Patient name" required />
             </label>
             <label className="dp-row">
-              <span>First sort</span>
-              <select value={caseId} onChange={(e) => setCaseId(e.target.value as CaseId)}>
-                {CASES.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="dp-row">
-              <span>Call time (optional)</span>
-              <input value={callLabel} onChange={(e) => setCallLabel(e.target.value)} placeholder="e.g. 25 Dec, 4:00 pm" />
+              <span>Phone</span>
+              <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91 98765 43210" required />
             </label>
           </div>
-          <button type="submit" className="dp-askbtn" disabled={busy}>
+          <button type="submit" className="dp-askbtn" disabled={busy || !visible.length}>
             {busy ? "Importing…" : "Import patient"}
           </button>
         </form>
