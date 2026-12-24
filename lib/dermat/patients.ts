@@ -101,18 +101,13 @@ function mutatePatients<T>(change: (patients: Patient[]) => { patients: Patient[
         await writeFile(`${LOCAL_FILE}.tmp`, body, "utf8");
         await rename(`${LOCAL_FILE}.tmp`, LOCAL_FILE);
       } else {
-        try {
-          await put(BLOB_PATH, body, {
-            access: "private",
-            addRandomSuffix: false,
-            contentType: "application/json",
-            cacheControlMaxAge: 60,
-            ...(current.etag ? { ifMatch: current.etag } : { allowOverwrite: false }),
-          });
-        } catch (error) {
-          if (error instanceof BlobPreconditionFailedError) continue;
-          throw error;
-        }
+        await put(BLOB_PATH, body, {
+          access: "private",
+          addRandomSuffix: false,
+          allowOverwrite: true,
+          contentType: "application/json",
+          cacheControlMaxAge: 60,
+        });
       }
       cached = { patients: next.patients, at: Date.now() };
       return next.result;
