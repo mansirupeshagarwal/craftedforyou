@@ -80,11 +80,12 @@ async function readStored(): Promise<{ patients: Patient[]; etag?: string; local
   if (await localStoreReady()) {
     return { patients: JSON.parse(await readFile(LOCAL_FILE, "utf8")) as Patient[], local: true };
   }
+  // Compressed reads return a weak tag (W/"..."), but ifMatch only accepts the strong one.
   // Errors must surface here. Treating a failed read as an empty list would let the next save erase every patient.
   const blob = await get(BLOB_PATH, { access: "private", useCache: false });
   if (!blob) return { patients: [], local: false };
   if (blob.statusCode !== 200) throw new Error(`Unexpected patient list status ${blob.statusCode}`);
-  return { patients: JSON.parse(await new Response(blob.stream).text()) as Patient[], etag: blob.blob.etag, local: false };
+  return { patients: JSON.parse(await new Response(blob.stream).text()) as Patient[], etag: blob.blob.etag.replace(/^W\//, ""), local: false };
 }
 
 let cached: { patients: Patient[]; at: number } | null = null;
@@ -101,13 +102,19 @@ function mutatePatients<T>(change: (patients: Patient[]) => { patients: Patient[
         await writeFile(`${LOCAL_FILE}.tmp`, body, "utf8");
         await rename(`${LOCAL_FILE}.tmp`, LOCAL_FILE);
       } else {
-        await put(BLOB_PATH, body, {
-          access: "private",
-          addRandomSuffix: false,
-          allowOverwrite: true,
-          contentType: "application/json",
-          cacheControlMaxAge: 60,
-        });
+        try {
+          await put(BLOB_PATH, body, {
+            access: "private",
+            addRandomSuffix: false,
+            contentType: "application/json",
+            cacheControlMaxAge: 60,
+            ...(current.etag ? { ifMatch: current.etag } : { allowOverwrite: false }),
+          });
+        } catch (error) {
+          if (!(error instanceof BlobPreconditionFailedError)) throw error;
+          console.warn(`Patient list changed during save, attempt ${attempt + 1}`, error.message);
+          continue;
+        }
       }
       cached = { patients: next.patients, at: Date.now() };
       return next.result;

@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import type { CaseId } from "@/lib/dermat/data";
+import { CASES, type CaseId } from "@/lib/dermat/data";
 
 type Subject = {
   id: string;
@@ -22,7 +22,7 @@ function scanWhen(createdAt: string) {
   const date = new Date(createdAt.replace(" ", "T") + (hasZone ? "" : "Z"));
   return Number.isNaN(date.getTime())
     ? createdAt
-    : date.toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+    : `${date.toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" })} IST`;
 }
 
 function optionLabel(s: Subject) {
@@ -47,8 +47,9 @@ export default function SkaiadminImport() {
   const [filter, setFilter] = useState("");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
-  const [sex, setSex] = useState<"Female" | "Male">("Female");
-  const [caseId, setCaseId] = useState<CaseId>("A1");
+  const [sex, setSex] = useState<"Female" | "Male" | "">("");
+  const [caseId, setCaseId] = useState<CaseId | "">("");
+  const selectedRef = useRef("");
 
   async function openPanel() {
     setOpen(true);
@@ -73,17 +74,23 @@ export default function SkaiadminImport() {
 
   function selectSubject(subject: Subject) {
     setSubjectId(subject.id);
-    if (subject.biologicalSex?.toLowerCase() === "male") setSex("Male");
-    else if (subject.biologicalSex?.toLowerCase() === "female") setSex("Female");
+    selectedRef.current = subject.id;
+    setCaseId("");
+    setError("");
+    setSex(subject.biologicalSex === "Male" || subject.biologicalSex === "Female" ? subject.biologicalSex : "");
     if (subject.name && !isCodeName(subject.name)) setName(subject.name);
     if (subject.phone) setPhone(subject.phone);
     void (async () => {
       try {
         const res = await fetch(`/api/dermat/skaiadmin?subjectId=${encodeURIComponent(subject.id)}`, { cache: "no-store" });
-        if (!res.ok) return;
-        const body = (await res.json().catch(() => null)) as { scores?: Score[] } | null;
+        const body = (await res.json().catch(() => null)) as { scores?: Score[]; error?: string } | null;
+        // Ignore a slow reply for a scan that is no longer selected.
+        if (selectedRef.current !== subject.id) return;
         const scores = body?.scores;
-        if (!scores?.length) return;
+        if (!res.ok || !scores?.length) {
+          setError(body?.error || "Could not read this scan's scores.");
+          return;
+        }
         const lowest = [...scores].sort((a, b) => a.score - b.score)[0];
         const byKey = (key: string) => scores.find((s) => s.key === key)?.score ?? 100;
         const acne = byKey("breakouts");
@@ -92,7 +99,7 @@ export default function SkaiadminImport() {
         const tier = lowest.score <= 40 ? "2" : "1";
         setCaseId(`${category}${tier}` as CaseId);
       } catch {
-        // Fallback caseId is fine; doctor can change it on the patient page.
+        if (selectedRef.current === subject.id) setError("Could not read this scan's scores.");
       }
     })();
   }
@@ -185,8 +192,21 @@ export default function SkaiadminImport() {
               <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91 98765 43210" required />
             </label>
           </div>
-          <button type="submit" className="dp-askbtn" disabled={busy || !visible.length}>
-            {busy ? "Importing…" : "Import patient"}
+          {subjects.find((s) => s.id === subjectId)?.biologicalSex ? null : (
+            <label className="dp-row">
+              <span>Sex</span>
+              <select value={sex} onChange={(e) => setSex(e.target.value as "Female" | "Male")} required>
+                <option value="" disabled>
+                  Choose
+                </option>
+                <option value="Female">Female</option>
+                <option value="Male">Male</option>
+              </select>
+            </label>
+          )}
+          {caseId ? <p className="dp-hint">First sort: {CASES.find((c) => c.id === caseId)?.label}. The doctor can change it.</p> : null}
+          <button type="submit" className="dp-askbtn" disabled={busy || !visible.length || !caseId || !sex}>
+            {busy ? "Importing…" : caseId || error ? "Import patient" : "Reading scan…"}
           </button>
         </form>
       ) : null}

@@ -182,7 +182,7 @@ type RawSubject = {
 type RawBatch = {
   id?: string;
   creation_time?: string;
-  images?: { signed_url?: string; side_tech_name?: string; side_name?: string }[];
+  images?: { id?: string; side_tech_name?: string; side_name?: string }[];
 };
 
 function unwrapList<T>(data: unknown): T[] {
@@ -301,7 +301,6 @@ export async function fetchHautSubjectProfile(subjectId: string) {
   if (!latest?.id) throw new HautError("This profile has no scans yet.", 404);
 
   const front = latest.images?.find((img) => /front/i.test(img.side_tech_name ?? img.side_name ?? "")) ?? latest.images?.[0];
-  const photoUrl = typeof front?.signed_url === "string" ? front.signed_url : undefined;
 
   const result = await haut<{
     face_skin_analysis_3?: { parameters?: Record<string, Record<string, unknown> | undefined> } | null;
@@ -320,9 +319,25 @@ export async function fetchHautSubjectProfile(subjectId: string) {
 
   const rawSkinType = params.skin_type?.classification ?? params.skin_type?.skin_type ?? params.skin_type?.value ?? params.skin_type?.type;
   const skinType = typeof rawSkinType === "string" && rawSkinType.trim() ? `${rawSkinType.trim()} skin` : "Skin type not recorded";
-  const scanDate = latest.creation_time
-    ? new Date(latest.creation_time).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
-    : new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+  // Haut sends UTC without a zone. The clinic works in India time.
+  const created = latest.creation_time ? new Date(`${latest.creation_time.replace(" ", "T").replace(/Z$/, "")}Z`) : null;
+  if (!created || Number.isNaN(created.getTime())) throw new HautError("This scan has no readable date.");
+  const scanDate = created.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
 
-  return { scanDate, skinType, scores, photoUrl };
+  return { scanDate, skinType, scores, photoId: front?.id };
+}
+
+/** Downloads a scan photo. Haut's image links need the API token, so they can't be used as plain URLs. */
+export async function fetchHautPhoto(imageId: string): Promise<string> {
+  const cfg = config() ?? (() => { throw new HautError("Haut.AI is not configured", 503); })();
+  const res = await fetch(`${BASE}/images/800x1200/${encodeURIComponent(imageId)}.jpg`, {
+    cache: "no-store",
+    headers: { Authorization: `Bearer ${cfg.token}` },
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!res.ok) {
+    console.error(`[haut] photo ${imageId} -> ${res.status}`);
+    throw new HautError(`Could not download the scan photo (${res.status}). Nothing was saved.`);
+  }
+  return Buffer.from(await res.arrayBuffer()).toString("base64");
 }
