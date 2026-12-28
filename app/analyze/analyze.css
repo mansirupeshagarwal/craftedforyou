@@ -125,6 +125,39 @@
   padding: 20px 20px 28px;
 }
 
+.az__camera--liqa {
+  max-width: 560px;
+  padding: 14px 14px 20px;
+}
+
+.az__liqa {
+  width: 100%;
+  height: min(82vh, 720px);
+  min-height: 600px;
+  border-radius: 18px;
+  overflow: hidden;
+  background: #11142a;
+}
+
+.az__liqa hautai-liqa {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.az__liqa-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: #fff;
+}
+
+.az__liqa-loading .az__hint {
+  color: rgba(255, 255, 255, 0.8);
+}
+
 .az__viewport {
   position: relative;
   aspect-ratio: 3 / 4;

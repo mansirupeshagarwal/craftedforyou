@@ -5,8 +5,11 @@ import type { SkinProfile } from "@/lib/concerns";
 import type { Simulation } from "@/lib/haut";
 import type { Answers } from "@/lib/market/engine";
 import { fileToJpegDataUrl, toJpegDataUrl } from "./image";
+import LiqaCamera from "./LiqaCamera";
 import Questions from "./Questions";
 import Result from "./Result";
+
+const LIQA_LICENSE = process.env.NEXT_PUBLIC_LIQA_LICENSE?.trim() || "";
 
 type Step = "intro" | "camera" | "analysing" | "phone" | "questions" | "result" | "error";
 
@@ -74,6 +77,10 @@ export default function AnalyzeFlow() {
 
   const openCamera = async () => {
     setError("");
+    if (LIQA_LICENSE) {
+      setStep("camera");
+      return;
+    }
     if (!navigator.mediaDevices?.getUserMedia) {
       fileRef.current?.click();
       return;
@@ -203,23 +210,31 @@ export default function AnalyzeFlow() {
         </div>
       )}
 
-      {step === "camera" && (
-        <div className="az__card az__camera">
-          <div className="az__viewport">
-            <video ref={videoRef} playsInline muted autoPlay />
-            <div className="az__guide" aria-hidden />
+      {step === "camera" &&
+        (LIQA_LICENSE ? (
+          <LiqaCamera
+            license={LIQA_LICENSE}
+            onCapture={(blob) => void onFile(new File([blob], "selfie.jpg", { type: blob.type || "image/jpeg" }))}
+            onCancel={reset}
+            onError={fail}
+          />
+        ) : (
+          <div className="az__card az__camera">
+            <div className="az__viewport">
+              <video ref={videoRef} playsInline muted autoPlay />
+              <div className="az__guide" aria-hidden />
+            </div>
+            <p className="az__hint">Fit your face inside the oval and look straight ahead.</p>
+            <div className="az__actions">
+              <button className="btn btn--primary" onClick={capture}>
+                Scan my skin
+              </button>
+              <button className="az__link" onClick={reset}>
+                Cancel
+              </button>
+            </div>
           </div>
-          <p className="az__hint">Fit your face inside the oval and look straight ahead.</p>
-          <div className="az__actions">
-            <button className="btn btn--primary" onClick={capture}>
-              Scan my skin
-            </button>
-            <button className="az__link" onClick={reset}>
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
+        ))}
 
       {step === "analysing" && (
         <div className="az__card az__wait">
