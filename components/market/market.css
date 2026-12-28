@@ -589,7 +589,7 @@
 }
 
 /* Questions sit inside the scan card, which is white and centred */
-.ms-questions {
+.az .ms-questions {
   max-width: 720px;
   text-align: left;
 }
