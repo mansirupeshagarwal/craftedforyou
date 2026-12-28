@@ -1,7 +1,8 @@
 export const navLinks = [
-  { label: "Shop skincare", href: "/#concerns" },
+  { label: "Shop skincare", href: "/shop" },
   { label: "Shop by skin concern", href: "/#concerns" },
   { label: "Skin 101", href: "/#fundamentals" },
+  { label: "Dermatologist", href: "/dermatologist" },
   { label: "Contact us", href: "#footer" },
 ];
 
@@ -12,7 +13,7 @@ export const heroSteps = [
 ];
 
 export const howSteps = [
-  { num: "01", title: "Scan your skin", text: "One selfie, then your phone number. No questions." },
+  { num: "01", title: "Scan your skin", text: "One selfie, your phone number and a few quick questions." },
   { num: "02", title: "Get your routine", text: "Personalised steps for your skin, morning and night. Nothing extra." },
   { num: "03", title: "Check in at 6 weeks", text: "A phone check-in to see how your skin is doing." },
 ];
@@ -48,11 +49,11 @@ export const fundamentals = [
 ] as const;
 
 export const concerns = [
-  { label: "Acne", img: "/images/concern-acne.png" },
-  { label: "Pigmentation", img: "/images/concern-pigmentation.png" },
-  { label: "Ageing", img: "/images/concern-ageing.png" },
-  { label: "Dullness", img: "/images/concern-dullness.png" },
-  { label: "Dark Circles", img: "/images/concern-dark-circles.png" },
+  { label: "Acne", href: "/shop?concern=breakouts", img: "/images/concern-acne.png" },
+  { label: "Pigmentation", href: "/shop?concern=pigmentation", img: "/images/concern-pigmentation.png" },
+  { label: "Ageing", href: "/shop?concern=lines", img: "/images/concern-ageing.png" },
+  { label: "Dullness", href: "/shop?concern=dullness", img: "/images/concern-dullness.png" },
+  { label: "Dark Circles", href: "/shop?concern=eyes", img: "/images/concern-dark-circles.png" },
 ];
 
 export const promises = [
@@ -80,7 +81,7 @@ export const faqs = [
   },
   {
     q: "How does the skin analysis work?",
-    a: "Scan my skin starts with one selfie, then your phone number. No questions. You get your main concern and products that match it.",
+    a: "Take one selfie, add your phone number and answer a few quick questions. You get a full routine matched to your scores.",
   },
   {
     q: "How do I choose products for my skin type?",
@@ -88,7 +89,7 @@ export const faqs = [
   },
   {
     q: "Are the products suitable for sensitive skin?",
-    a: "The formulas are dermatologist developed. If your skin is reactive, use the scan so the routine can stay gentle.",
+    a: "Some are not. Use the scan and tell us your skin is sensitive, so the routine leaves those out or asks you to check with a dermatologist.",
   },
   {
     q: "How soon will I see results?",
@@ -96,15 +97,15 @@ export const faqs = [
   },
   {
     q: "How long does delivery take?",
-    a: "Delivery timing is confirmed when you place the order.",
+    a: "You order on Amazon or Blinkit. The store shows the delivery time at checkout.",
   },
   {
     q: "What is the returns policy?",
-    a: "No improvement at the 6-week check-in? Full refund.",
+    a: "Returns and refunds follow the rules of the store you buy from, Amazon or Blinkit.",
   },
   {
     q: "Are your products cruelty free and vegan?",
-    a: "Yes. The formulas are vegan and cruelty free.",
+    a: "It depends on the brand. Check the product page on Amazon or Blinkit before you buy.",
   },
 ];
 

@@ -85,7 +85,7 @@ export async function startAnalysis(image: Buffer): Promise<string> {
   return upload.image_batch_id;
 }
 
-export type HautParameters = Record<string, { score?: unknown; error?: unknown } | undefined>;
+export type HautParameters = Record<string, { score?: unknown; error?: unknown; classification?: unknown } | undefined>;
 
 /** SkinGPT effect shown on the result card: "UnfilterYou Routine: 4/8/12 weeks". */
 const SKINGPT_EFFECT_ID = process.env.HAUT_SKINGPT_EFFECT_ID ?? "eff_2jXfYqp3n6liPKYR";

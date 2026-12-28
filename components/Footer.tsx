@@ -5,6 +5,13 @@ import { useState } from "react";
 import { footerColumns } from "@/lib/content";
 import { ArrowUpRight, HeartIcon } from "./Icons";
 
+const FOOTER_LINKS: Record<string, string> = {
+  Cleanse: "/shop?step=cleanse",
+  Moisturise: "/shop?step=moisturise",
+  Protect: "/shop?step=sunscreen",
+  FAQ: "/#faq",
+};
+
 export default function Footer() {
   const [subscribed, setSubscribed] = useState(false);
 
@@ -27,7 +34,7 @@ export default function Footer() {
             <ul>
               {col.links.map((l) => (
                 <li key={l}>
-                  <a href={l === "FAQ" ? "/#faq" : "#"}>{l}</a>
+                  <a href={FOOTER_LINKS[l] ?? "#"}>{l}</a>
                 </li>
               ))}
             </ul>

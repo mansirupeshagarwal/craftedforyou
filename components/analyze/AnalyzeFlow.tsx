@@ -1,27 +1,32 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ConcernId } from "@/lib/concerns";
+import type { SkinProfile } from "@/lib/concerns";
 import type { Simulation } from "@/lib/haut";
+import type { Answers } from "@/lib/market/engine";
 import { fileToJpegDataUrl, toJpegDataUrl } from "./image";
+import Questions from "./Questions";
 import Result from "./Result";
 
-type Step = "intro" | "camera" | "analysing" | "phone" | "result" | "error";
+type Step = "intro" | "camera" | "analysing" | "phone" | "questions" | "result" | "error";
 
+const SAVED = "cfy-routine";
 const POLL_MS = 2000;
 const POLL_LIMIT = 45; // ~90 seconds
 
 const tips = [
   "Face a window or bright light",
   "Take off glasses and pull hair back",
-  "Keep a neutral face and look straight ahead",
+  "Look straight ahead, with your face filling the frame",
+  "On a laptop, upload a phone selfie. Most webcams are not sharp enough",
 ];
 
 export default function AnalyzeFlow() {
   const [step, setStep] = useState<Step>("intro");
   const [error, setError] = useState("");
   const [batchId, setBatchId] = useState("");
-  const [concern, setConcern] = useState<ConcernId | null>(null);
+  const [profile, setProfile] = useState<SkinProfile | null>(null);
+  const [answers, setAnswers] = useState<Answers | null>(null);
   const [demo, setDemo] = useState(false);
   const [simulation, setSimulation] = useState<Simulation | null>(null);
 
@@ -40,6 +45,28 @@ export default function AnalyzeFlow() {
     runId.current++;
   }, [stopCamera]);
 
+  // Bring the routine back after a visit to a product page. Cleared when the tab closes.
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(SAVED) ?? "null");
+      if (saved?.answers?.scores) {
+        setAnswers(saved.answers);
+        setProfile({ scores: saved.answers.scores, skinType: saved.answers.skinType });
+        setSimulation(saved.simulation ?? null);
+        setStep("result");
+      }
+    } catch {
+      sessionStorage.removeItem(SAVED);
+    }
+  }, []);
+
+  const showRoutine = (next: Answers) => {
+    setAnswers(next);
+    sessionStorage.setItem(SAVED, JSON.stringify({ answers: next, simulation }));
+    setStep("result");
+    window.scrollTo({ top: 0 });
+  };
+
   const fail = (message: string) => {
     setError(message);
     setStep("error");
@@ -53,7 +80,7 @@ export default function AnalyzeFlow() {
     }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 1280 } },
+        video: { facingMode: "user", width: { ideal: 2560 }, height: { ideal: 1920 } },
         audio: false,
       });
       streamRef.current = stream;
@@ -132,7 +159,9 @@ export default function AnalyzeFlow() {
   const reset = () => {
     runId.current++;
     stopCamera();
-    setConcern(null);
+    sessionStorage.removeItem(SAVED);
+    setProfile(null);
+    setAnswers(null);
     setSimulation(null);
     setBatchId("");
     setError("");
@@ -154,9 +183,9 @@ export default function AnalyzeFlow() {
         <div className="az__card az__intro">
           <span className="az__pill">AI skin analysis</span>
           <h1 className="az__title">
-            Find your <em>main concern</em>
+            Find your <em>full routine</em>
           </h1>
-          <p className="az__lead">One selfie. About 30 seconds. A routine matched to what your skin needs most.</p>
+          <p className="az__lead">One selfie and a few questions. A full routine matched to your skin.</p>
           <ul className="az__tips">
             {tips.map((t) => (
               <li key={t}>{t}</li>
@@ -203,16 +232,24 @@ export default function AnalyzeFlow() {
       {step === "phone" && (
         <PhoneStep
           batchId={batchId}
-          onDone={(c, sim) => {
-            setConcern(c);
+          onDone={(p, sim) => {
+            setProfile(p);
             setSimulation(sim);
-            setStep("result");
+            setStep("questions");
           }}
         />
       )}
 
-      {step === "result" && concern && (
-        <Result concern={concern} demo={demo} simulation={simulation} onRetake={reset} />
+      {step === "questions" && profile && <Questions profile={profile} previous={answers} onDone={showRoutine} />}
+
+      {step === "result" && answers && (
+        <Result
+          answers={answers}
+          demo={demo}
+          simulation={simulation}
+          onEdit={() => setStep("questions")}
+          onRetake={reset}
+        />
       )}
 
       {step === "error" && (
@@ -225,6 +262,9 @@ export default function AnalyzeFlow() {
             <button className="btn btn--primary" onClick={reset}>
               Try again
             </button>
+            <button className="az__link" onClick={() => fileRef.current?.click()}>
+              Upload a selfie from your phone&apos;s camera
+            </button>
           </div>
         </div>
       )}
@@ -232,7 +272,7 @@ export default function AnalyzeFlow() {
   );
 }
 
-function PhoneStep({ batchId, onDone }: { batchId: string; onDone: (c: ConcernId, sim: Simulation | null) => void }) {
+function PhoneStep({ batchId, onDone }: { batchId: string; onDone: (profile: SkinProfile, sim: Simulation | null) => void }) {
   const [phone, setPhone] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -249,7 +289,7 @@ function PhoneStep({ batchId, onDone }: { batchId: string; onDone: (c: ConcernId
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Something went wrong.");
-      onDone(data.concern, data.simulation ?? null);
+      onDone(data.profile, data.simulation ?? null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
       setBusy(false);
@@ -260,7 +300,7 @@ function PhoneStep({ batchId, onDone }: { batchId: string; onDone: (c: ConcernId
     <form className="az__card az__phone" onSubmit={submit} noValidate>
       <span className="az__pill">Scan complete</span>
       <h2 className="az__title az__title--sm">Your results are ready</h2>
-      <p className="az__lead">Enter your mobile number to see your main concern and routine.</p>
+      <p className="az__lead">Enter your mobile number to continue to your routine.</p>
 
       <label className="az__field">
         <span className="az__prefix">+91</span>

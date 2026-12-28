@@ -17,15 +17,6 @@ function MoonIcon() {
   );
 }
 
-function ShieldIcon({ color = "#d0588a" }: { color?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3Z" />
-      <path d="M9 12l2 2 4-4" />
-    </svg>
-  );
-}
-
 // Visual for each card, in the same order as howSteps.
 const visuals = [
   // 01: face scan with chips and a scan button
@@ -66,7 +57,7 @@ const visuals = [
     </div>
   </div>,
 
-  // 03: before and after photos with the refund pill
+  // 03: before and after photos
   <div key="checkin" className="checkin">
     <div className="checkin__photos">
       <figure className="checkin__photo">
@@ -82,10 +73,6 @@ const visuals = [
         <img src="/images/how-it-works/checkin-after.webp" alt="" />
         <figcaption>Week 6</figcaption>
       </figure>
-    </div>
-    <div className="checkin__pill">
-      <ShieldIcon color="#fff" />
-      <span>No improvement? Full refund.</span>
     </div>
   </div>,
 ];

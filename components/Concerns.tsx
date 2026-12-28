@@ -43,7 +43,7 @@ export default function Concerns() {
 
       <div className="cx__track" ref={track}>
         {concerns.map((c) => (
-          <a key={c.label} href="#" className="cx__card">
+          <a key={c.label} href={c.href} className="cx__card">
             <Image src={c.img} alt={`${c.label} concern`} fill sizes="(max-width: 749px) 75vw, 24vw" />
             <span className="cx__chip">
               {c.label} <ArrowUpRight />

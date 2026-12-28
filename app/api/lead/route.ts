@@ -34,5 +34,5 @@ export async function POST(request: Request) {
   }
 
   const simulation = await getSimulation(batchId);
-  return Response.json({ concern: scan.concern, simulation });
+  return Response.json({ profile: scan.profile, simulation });
 }

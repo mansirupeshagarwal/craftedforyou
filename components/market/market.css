@@ -1,0 +1,603 @@
+/* Shop, product, dermatologist and routine pages. Everything is scoped under .ms */
+.ms {
+  --soft: #f5f3fb;
+  --grey: #5c5968;
+  background: #fff;
+}
+
+.ms h1 {
+  font-size: clamp(30px, 4vw, 44px);
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  outline: none;
+}
+
+.ms h2 {
+  font-size: clamp(22px, 2.6vw, 30px);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.ms ul,
+.ms ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ms :is(a, button, summary, input):focus-visible {
+  outline: 3px solid var(--violet);
+  outline-offset: 3px;
+}
+
+.ms-sec {
+  padding-top: 56px;
+  padding-bottom: 24px;
+}
+
+.ms-muted {
+  margin-top: 10px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--grey);
+}
+
+.ms-accent {
+  color: #6d639b;
+}
+
+.ms-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 24px;
+  margin-top: 28px;
+}
+
+.ms-textlink {
+  padding: 8px 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--blue);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.ms-note {
+  padding-top: 32px;
+  padding-bottom: 40px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--grey);
+}
+
+.ms-derm {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  margin-top: 40px;
+  padding: 32px;
+  border-radius: 24px;
+  background: var(--mist);
+}
+
+.ms-derm p {
+  margin-top: 10px;
+  line-height: 1.5;
+}
+
+.ms-derm .btn {
+  flex: none;
+}
+
+.ms-derm--page {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: start;
+  margin-top: 0;
+}
+
+.ms-derm--page .btn {
+  margin-top: 22px;
+}
+
+.ms-derm--page h2 {
+  font-size: 18px;
+}
+
+.ms-derm--page ul,
+.ms-tips ul {
+  padding-left: 18px;
+  list-style: disc;
+}
+
+.ms-derm--page li,
+.ms-tips li {
+  margin-top: 8px;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+/* Product cards */
+.ms-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 18px;
+  margin-top: 24px !important;
+}
+
+.ms-card {
+  display: flex;
+  flex-direction: column;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+}
+
+.ms-card__shot {
+  display: block;
+  height: 190px;
+  margin-bottom: 12px;
+}
+
+.ms-card__shot img,
+.ms-plan__shot img,
+.ms-pdp__shot img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.ms-card h3 {
+  margin-top: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.ms-card__for {
+  margin: 4px 0 10px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--grey);
+}
+
+.ms-card__price {
+  margin-top: auto;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.ms-card__price span,
+.ms-pdp__price span {
+  font-weight: 400;
+  color: var(--grey);
+}
+
+.ms-tag {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #e3e9fa;
+  color: #2c4489;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.ms-tag--market {
+  background: #ececf0;
+  color: #4b4955;
+}
+
+.ms-stores {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.ms-store {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 52px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  color: #1c1a22;
+  font-size: 13px;
+}
+
+.ms-store svg {
+  flex: none;
+}
+
+.ms-store strong,
+.ms-store small {
+  display: block;
+}
+
+.ms-store small {
+  margin-top: 2px;
+  font-size: 12px;
+}
+
+.ms-store--amazon {
+  background: #ffd98a;
+}
+
+.ms-store--blinkit {
+  background: #f8e04b;
+}
+
+.ms-store:is(a):hover {
+  filter: brightness(0.95);
+}
+
+.ms-store.is-out,
+.ms-store.is-none {
+  background: #f1f0f4;
+  color: var(--grey);
+}
+
+.ms-store.is-none {
+  justify-content: center;
+  font-size: 12px;
+}
+
+/* Shop */
+.ms-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.ms-chip {
+  padding: 9px 16px;
+  border: 1px solid rgba(31, 42, 77, 0.2);
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.ms-chip.is-on {
+  border-color: var(--navy);
+  background: var(--navy);
+  color: #fff;
+}
+
+/* Product page */
+.ms-pdp {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 48px;
+  align-items: center;
+  margin-top: 16px;
+}
+
+.ms-pdp__shot {
+  height: 480px;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+}
+
+.ms-pdp h1 {
+  margin-top: 12px;
+}
+
+.ms-pdp__price {
+  margin-top: 12px;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.ms-pdp dl {
+  margin: 20px 0;
+}
+
+.ms-pdp dl div {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  font-size: 15px;
+}
+
+.ms-pdp dt {
+  color: var(--grey);
+}
+
+.ms-pdp dd {
+  margin: 0;
+  font-weight: 500;
+}
+
+.ms-warn {
+  margin-top: 20px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: #fff4d6;
+  color: #5c4300;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.ms-warn a {
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+/* Scan flow */
+.ms-flow {
+  max-width: 920px;
+  margin: 0 auto;
+}
+
+.ms-age {
+  display: grid;
+  gap: 8px;
+  width: 120px;
+  margin-top: 24px;
+  font-weight: 600;
+}
+
+.ms-age input {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid rgba(31, 42, 77, 0.3);
+  border-radius: 12px;
+  font: inherit;
+  font-size: 16px;
+  color: inherit;
+}
+
+.ms-choice {
+  margin: 26px 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.ms-choice legend {
+  padding: 0;
+  font-weight: 600;
+}
+
+.ms-choice > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.ms-choice label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 1px solid rgba(31, 42, 77, 0.2);
+  border-radius: 14px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.ms-choice label:has(:checked) {
+  border-color: var(--violet);
+  background: var(--soft);
+}
+
+.ms-choice input {
+  flex: none;
+  accent-color: var(--violet);
+}
+
+/* Scores and Amazon cart */
+.ms-scores {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
+  margin-top: 20px !important;
+}
+
+.ms-scores li {
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--soft);
+  font-size: 13px;
+}
+
+.ms-scores b {
+  display: block;
+  font-size: 22px;
+}
+
+.ms-cart {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  margin-top: 20px;
+  padding: 20px 24px;
+  border-radius: 18px;
+  background: #fff3d9;
+}
+
+.ms-cart h2 {
+  font-size: 18px;
+}
+
+.ms-cart p {
+  margin-top: 6px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.ms-cart a {
+  flex: none;
+  padding: 14px 22px;
+  border-radius: 999px;
+  background: #ffc247;
+  color: #1c1a22;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+/* Result */
+.ms-plan {
+  margin-top: 24px !important;
+}
+
+.ms-plan > li {
+  display: grid;
+  grid-template-columns: 120px 1fr 270px;
+  align-items: center;
+  gap: 20px;
+  padding: 18px 0;
+  border-top: 1px solid var(--line);
+}
+
+.ms-plan__shot {
+  display: block;
+  height: 120px;
+}
+
+.ms-plan h2 {
+  margin: 3px 0;
+  font-size: 18px;
+}
+
+.ms-plan p {
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.ms-plan .ms-plan__step {
+  font-size: 13px;
+  font-weight: 600;
+  color: #6d639b;
+}
+
+.ms-plan .ms-card__price {
+  margin: 4px 0 8px;
+}
+
+.ms-ampm {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-top: 20px;
+}
+
+.ms-ampm section {
+  padding: 22px 24px;
+  border-radius: 18px;
+  background: #fdf5e6;
+}
+
+.ms-ampm section + section {
+  background: #e9ebf7;
+}
+
+.ms-ampm h2,
+.ms-tips h2 {
+  font-size: 18px;
+}
+
+.ms-ampm ol {
+  padding-left: 20px;
+  list-style: decimal;
+}
+
+.ms-ampm li {
+  margin-top: 8px;
+  font-size: 15px;
+}
+
+.ms-ampm small {
+  display: block;
+  font-size: 13px;
+  color: var(--grey);
+}
+
+.ms-tips {
+  margin-top: 28px;
+}
+
+@media (max-width: 989px) {
+  .ms-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .ms-plan > li {
+    grid-template-columns: 90px 1fr;
+  }
+
+  .ms-plan .ms-stores {
+    grid-column: 1 / -1;
+    margin-top: 0;
+  }
+}
+
+@media (max-width: 749px) {
+  .ms-pdp,
+  .ms-derm--page,
+  .ms-ampm {
+    grid-template-columns: 1fr;
+  }
+
+  .ms-pdp {
+    gap: 24px;
+  }
+
+  .ms-derm {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 24px;
+  }
+
+  .ms-pdp__shot {
+    height: 300px;
+  }
+
+  .ms-sec {
+    padding-top: 36px;
+  }
+
+  .ms-scores {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .ms-cart {
+    flex-direction: column;
+    align-items: stretch;
+    text-align: left;
+  }
+
+  .ms-cart a {
+    text-align: center;
+  }
+}
+
+@media (max-width: 519px) {
+  .ms-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Questions sit inside the scan card, which is white and centred */
+.ms-questions {
+  max-width: 720px;
+  text-align: left;
+}
+
+.az .ms-flow {
+  background: none;
+}
+
+.ms-flow .ms-note {
+  padding-inline: 0;
+}

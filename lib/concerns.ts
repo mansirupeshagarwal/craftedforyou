@@ -1,6 +1,33 @@
+import type { Scores, SkinType } from "./market/engine";
+
 export type ConcernId = "acne" | "pigmentation" | "ageing" | "dullness" | "dark-circles";
 
 export const CONCERN_IDS: ConcernId[] = ["acne", "pigmentation", "ageing", "dullness", "dark-circles"];
+
+/** The scores the routine rules read, by Haut.AI parameter name. */
+const ROUTINE_PARAMS: Record<keyof Scores, string> = {
+  breakouts: "breakouts",
+  pigmentation: "pigmentation",
+  evenness: "uniformness",
+  lines: "lines",
+  pores: "pores",
+  hydration: "hydration",
+};
+
+export type SkinProfile = { scores: Scores; skinType: SkinType | null };
+
+/** Returns null when a score is missing: a guess could hide a reason to see a dermatologist. */
+export function readProfile(parameters: Record<string, HautParam | undefined>): SkinProfile | null {
+  const scores = {} as Scores;
+  for (const key of Object.keys(ROUTINE_PARAMS) as (keyof Scores)[]) {
+    const param = parameters[ROUTINE_PARAMS[key]];
+    if (!param || param.error || typeof param.score !== "number") return null;
+    scores[key] = Math.round(param.score);
+  }
+  const raw = String(parameters.skin_type?.classification ?? "").toLowerCase();
+  const skinType = (["oily", "combination", "normal", "dry"] as const).find((type) => raw.includes(type)) ?? null;
+  return { scores, skinType };
+}
 
 /**
  * Which Haut.AI `face_skin_analysis_3.parameters` feed each of our 5 shop concerns.
@@ -16,7 +43,7 @@ const CONCERN_PARAMS: Record<ConcernId, string[]> = {
   "dark-circles": ["dark_circles", "puffiness", "under_eye_lines", "lacrimal_grooves"],
 };
 
-type HautParam = { score?: unknown; error?: unknown };
+type HautParam = { score?: unknown; error?: unknown; classification?: unknown };
 
 export type ConcernResult = {
   concern: ConcernId;
