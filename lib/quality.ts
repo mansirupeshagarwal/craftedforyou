@@ -37,6 +37,12 @@ const HINTS: [keyof QualityFlags, string][] = [
 
 export type QualityVerdict = { ok: true } | { ok: false; message: string };
 
+const LIGHTING_FLAGS = new Set<keyof QualityFlags>([
+  "has_good_exposure",
+  "has_uniform_illumination",
+  "has_no_shadows",
+]);
+
 export function checkQuality(quality: unknown): QualityVerdict {
   const front = (quality as { front?: QualityFlags } | null | undefined)?.front;
   if (!front) {
@@ -46,8 +52,12 @@ export function checkQuality(quality: unknown): QualityVerdict {
   const score = typeof front.score === "number" ? front.score : null;
   if (score !== null && score > 50) return { ok: true };
 
-  const failing = HINTS.find(([flag]) => front[flag] === false);
+  // Ignore lighting-only failures so dim or uneven room light doesn't block a scan.
+  const failing = HINTS.find(([flag]) => !LIGHTING_FLAGS.has(flag) && front[flag] === false);
   if (failing) return { ok: false, message: failing[1] };
+
+  const lightingOnly = HINTS.some(([flag]) => LIGHTING_FLAGS.has(flag) && front[flag] === false);
+  if (lightingOnly) return { ok: true };
 
   return { ok: false, message: "This photo isn't clear enough for a reliable result. Please retake it in good light." };
 }
