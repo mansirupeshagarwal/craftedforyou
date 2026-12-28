@@ -97,10 +97,6 @@
   margin-top: 28px;
 }
 
-.az__actions--center {
-  margin-top: 32px;
-}
-
 .az__link {
   font-size: 13px;
   color: var(--blue-2);
@@ -112,10 +108,6 @@
   margin-top: 18px;
   font-size: 11px;
   color: #777;
-}
-
-.az__fine--center {
-  text-align: center;
 }
 
 .az__demo {
@@ -243,15 +235,6 @@
 }
 
 /* Result */
-.az__result {
-  max-width: 980px;
-  margin: 0 auto;
-}
-
-.az__verdict em {
-  font-size: 1.1em;
-}
-
 .az__sim {
   max-width: 420px;
   margin: 24px auto 0;
@@ -278,57 +261,6 @@
   font-size: 18px;
   font-weight: 400;
   color: var(--navy);
-}
-
-.az__products {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  gap: 16px;
-}
-
-.az__product {
-  display: block;
-  height: 100%;
-  padding: 14px 14px 18px;
-  border: 1px solid rgba(31, 42, 77, 0.08);
-  border-radius: 18px;
-  background: #fff;
-  transition: transform 0.25s ease, box-shadow 0.25s ease;
-}
-
-.az__product:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 14px 30px rgba(31, 42, 77, 0.1);
-}
-
-.az__thumb {
-  aspect-ratio: 1;
-  overflow: hidden;
-  border-radius: 12px;
-  background: var(--lilac-bg);
-}
-
-.az__thumb img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.az__product h3 {
-  margin-top: 12px;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.4;
-  color: var(--navy);
-}
-
-.az__product p {
-  margin-top: 6px;
-  font-size: 12.5px;
-  color: #555;
 }
 
 @media (max-width: 749px) {

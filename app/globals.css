@@ -101,11 +101,6 @@ em {
   box-shadow: 0 10px 24px rgba(60, 87, 168, 0.3);
 }
 
-.btn--gradient {
-  background: var(--grad-btn);
-  box-shadow: 0 10px 24px rgba(109, 99, 181, 0.3);
-}
-
 /* Header */
 .header {
   position: sticky;
@@ -748,20 +743,6 @@ em {
   align-items: center;
   justify-content: center;
   box-shadow: 0 4px 12px rgba(31, 42, 77, 0.12);
-}
-
-.checkin__pill {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 18px;
-  border-radius: 999px;
-  background: linear-gradient(120deg, #4d60a7, #8f7fd6);
-  color: #fff;
-  font-size: 14px;
-  font-weight: 700;
-  box-shadow: 0 10px 22px rgba(77, 96, 167, 0.25);
-  max-width: 100%;
 }
 
 @media (max-width: 989px) {

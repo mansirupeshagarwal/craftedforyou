@@ -1,15 +1,17 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 export const DERMAT_COOKIE = "cfy-dermat";
+export const SESSION_SECONDS = 60 * 60 * 12;
 
 export function dermatPassword() {
   return process.env.DERMAT_PANEL_PASSWORD?.trim() ?? "";
 }
 
-export function dermatToken() {
+/** Signed session with its own expiry, so a copied cookie stops working too. */
+export function dermatToken(expires = Math.floor(Date.now() / 1000) + SESSION_SECONDS) {
   const password = dermatPassword();
   if (!password) return "";
-  return createHmac("sha256", password).update("crafted-for-you-dermat-panel").digest("hex");
+  return `${expires}.${createHmac("sha256", password).update(`crafted-for-you-dermat-panel:${expires}`).digest("hex")}`;
 }
 
 function safeEqual(left: string, right: string) {
@@ -25,9 +27,10 @@ export function dermatPasswordMatches(value: string | undefined) {
 }
 
 export function dermatCookieMatches(value: string | undefined) {
-  const expected = dermatToken();
-  if (!expected || !value) return false;
-  return safeEqual(value, expected);
+  const expires = Number(value?.split(".")[0]);
+  if (!value || !(expires > Date.now() / 1000)) return false;
+  const expected = dermatToken(expires);
+  return expected !== "" && safeEqual(value, expected);
 }
 
 export function dermatApiToken() {

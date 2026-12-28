@@ -1,8 +1,11 @@
 import { getScan, getSimulation, isValidBatchId } from "@/lib/analysis";
 import { normalisePhone, saveLead } from "@/lib/leads";
+import { rateLimited } from "@/lib/rate-limit";
 
 /** Save the phone number, then release the result. Body: { phone, batchId } */
 export async function POST(request: Request) {
+  const limited = rateLimited(request, "lead", 20, 10);
+  if (limited) return limited;
   const body = (await request.json().catch(() => null)) as { phone?: unknown; batchId?: unknown } | null;
   const phone = normalisePhone(typeof body?.phone === "string" ? body.phone : "");
   const batchId = typeof body?.batchId === "string" ? body.batchId : "";

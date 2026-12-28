@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { dermatPasswordMatches } from "@/lib/dermat/auth";
 import { issueCode, mcpUrl, oauthReady, readAuthorizeRequest } from "@/lib/dermat/oauth";
+import { rateLimited } from "@/lib/rate-limit";
 
 const FIELDS = ["client_id", "redirect_uri", "response_type", "code_challenge", "code_challenge_method", "state", "resource"];
 
@@ -47,6 +48,8 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   await connection();
+  const limited = rateLimited(request, "password", 10, 15);
+  if (limited) return limited;
   if (!oauthReady()) return notReady();
   const params = new URLSearchParams(await request.text());
   const authorize = readAuthorizeRequest(params, mcpUrl(request));

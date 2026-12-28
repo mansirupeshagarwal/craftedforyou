@@ -21,7 +21,7 @@ export default function LoginClient() {
     });
     setBusy(false);
     if (!res.ok) {
-      setError("Wrong password.");
+      setError(res.status === 429 ? "Too many tries. Wait 15 minutes." : "Wrong password.");
       return;
     }
     const next = params.get("next") ?? "";

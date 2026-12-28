@@ -1,10 +1,14 @@
 import { demoMode, getScan, HautError, isValidBatchId, startScan } from "@/lib/analysis";
+import { rateLimited } from "@/lib/rate-limit";
 
 const MAX_BYTES = 4 * 1024 * 1024;
 const DATA_URL = /^data:image\/(jpeg|png|webp);base64,/;
 
 /** Start a scan. Body: { image: "data:image/jpeg;base64,..." } */
 export async function POST(request: Request) {
+  // Each scan is a paid Haut.AI call. The limit is loose because Indian mobile networks share IPs.
+  const limited = rateLimited(request, "scan", 20, 10);
+  if (limited) return limited;
   const body = (await request.json().catch(() => null)) as { image?: unknown } | null;
   const image = typeof body?.image === "string" ? body.image : "";
 

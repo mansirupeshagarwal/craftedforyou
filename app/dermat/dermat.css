@@ -1014,13 +1014,6 @@
   margin: 0;
 }
 
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-}
-
 .dp-jumpnav {
   position: sticky;
   top: 0;
@@ -1090,13 +1083,6 @@
   display: block;
   min-width: 0;
   overflow-wrap: break-word;
-}
-
-.dp-hint-inline {
-  color: #5b5870;
-  font-size: 13px;
-  font-weight: 500;
-  white-space: normal;
 }
 
 .dp-routine a {
