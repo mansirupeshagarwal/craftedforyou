@@ -21,7 +21,7 @@ const tips = [
   "Face a window or bright light",
   "Take off glasses and pull hair back",
   "Look straight ahead, with your face filling the frame",
-  "On a laptop, upload a phone selfie. Most webcams are not sharp enough",
+  "On a laptop, tap Take a photo. Good light helps your webcam",
 ];
 
 export default function AnalyzeFlow() {
