@@ -98,7 +98,7 @@ export default function LiqaCamera({
             ref,
             license,
             preset: "face",
-            sources: "front_camera,upload,companion",
+            sources: "front_camera,upload",
           })
         ) : (
           <div className="az__liqa-loading">
