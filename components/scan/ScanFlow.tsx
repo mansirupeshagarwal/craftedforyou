@@ -202,7 +202,7 @@ export default function ScanFlow() {
         const res = await fetch("/api/lead", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ phone, batchId: bId }),
+          body: JSON.stringify({ phone, name: name.trim(), waConsent, batchId: bId }),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error ?? "We couldn't load your result.");
@@ -229,7 +229,7 @@ export default function ScanFlow() {
         setSubmitBusy(false);
       }
     },
-    [ageBand, marks, phone, pregnant, prescription, sensitive],
+    [ageBand, marks, name, phone, pregnant, prescription, sensitive, waConsent],
   );
 
   // If we're on the loading screen waiting for the background scan to finish, proceed as soon as it's done.
@@ -323,6 +323,17 @@ export default function ScanFlow() {
 
   const submitQuiz = () => {
     if (skipScan) {
+      void fetch("/api/lead", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          phone,
+          name: name.trim(),
+          waConsent,
+          skipped: true,
+          concern: issues[0] ?? "",
+        }),
+      }).catch(() => {});
       setFinalAnswers({
         age: ageBand === "under25" ? 22 : 28,
         skinType: (issues.includes("dry") ? "dry" : issues.includes("pores") ? "oily" : "normal") as SkinType,

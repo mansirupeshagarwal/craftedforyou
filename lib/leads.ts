@@ -8,8 +8,24 @@ export function normalisePhone(input: string): string | null {
   return /^[6-9]\d{9}$/.test(national) ? `+91${national}` : null;
 }
 
-export async function saveLead(lead: { phone: string; concern: ConcernId; batchId: string }) {
-  const record = { ...lead, source: "analyze-my-skin", createdAt: new Date().toISOString() };
+export async function saveLead(lead: {
+  phone: string;
+  name?: string;
+  waConsent?: boolean;
+  concern?: ConcernId | string;
+  batchId?: string;
+  skipped?: boolean;
+}) {
+  const record = {
+    createdAt: new Date().toISOString(),
+    name: lead.name ?? "",
+    phone: lead.phone,
+    waConsent: lead.waConsent ?? false,
+    path: lead.skipped ? "skip" : "scan",
+    concern: lead.concern ?? "",
+    batchId: lead.batchId ?? "",
+    source: "unfilter-you",
+  };
   const hook = process.env.LEAD_WEBHOOK_URL;
 
   if (!hook) {
@@ -22,6 +38,7 @@ export async function saveLead(lead: { phone: string; concern: ConcernId; batchI
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(record),
+    redirect: "follow",
     cache: "no-store",
   });
   if (!res.ok) throw new Error(`Lead webhook responded ${res.status}`);
