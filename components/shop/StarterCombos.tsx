@@ -27,13 +27,6 @@ const COMBOS: { type: string; sign: string; why: string; ids: ProductId[]; bg: s
     ids: ["simple", "hydraveil", "spf60"],
     bg: "#f3f0f8",
   },
-  {
-    type: "Sensitive",
-    sign: "Stings, itches or turns red easily",
-    why: "The gentler cleanser, a light gel and no strong actives.",
-    ids: ["cerave", "hydraveil", "spf60"],
-    bg: "#fbeff3",
-  },
 ];
 
 const STEP_NAMES = ["Cleanse", "Moisturise", "Sunscreen"];

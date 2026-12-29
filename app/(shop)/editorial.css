@@ -89,7 +89,7 @@
 
 /* Starter combos */
 .uy-sc { padding: clamp(44px, 5vw, 76px) 0; }
-.uy-sc__track { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; max-width: 1400px; margin: 0 auto; padding: 0 clamp(20px, 4vw, 56px); }
+.uy-sc__track { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; max-width: 1180px; margin: 0 auto; padding: 0 clamp(20px, 4vw, 56px); }
 .uy-sc__card { display: flex; flex-direction: column; padding: 22px; border-radius: 26px; }
 .uy-sc__t { margin: 0; font-size: 21px; font-weight: 700; line-height: 1.2; letter-spacing: 0; color: #1f2a4d; }
 .uy-sc__sign { margin: 6px 0 16px; font-size: 14px; line-height: 1.45; color: #5c5968; }
