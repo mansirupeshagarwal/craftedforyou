@@ -37,10 +37,17 @@ const HINTS: [keyof QualityFlags, string][] = [
 
 export type QualityVerdict = { ok: true } | { ok: false; message: string };
 
-const LIGHTING_FLAGS = new Set<keyof QualityFlags>([
+// LIQA already guides the capture, so don't reject laptop photos for soft
+// quality issues (low resolution, blur, lighting, glasses, hair). Only block
+// when the face itself can't be read: missing face/skin, occlusion, bad pose.
+const NON_BLOCKING_FLAGS = new Set<keyof QualityFlags>([
+  "has_good_resolution",
+  "has_no_blur",
   "has_good_exposure",
   "has_uniform_illumination",
   "has_no_shadows",
+  "has_no_eyeglasses",
+  "has_no_hair_bangs",
 ]);
 
 export function checkQuality(quality: unknown): QualityVerdict {
@@ -52,12 +59,11 @@ export function checkQuality(quality: unknown): QualityVerdict {
   const score = typeof front.score === "number" ? front.score : null;
   if (score !== null && score > 50) return { ok: true };
 
-  // Ignore lighting-only failures so dim or uneven room light doesn't block a scan.
-  const failing = HINTS.find(([flag]) => !LIGHTING_FLAGS.has(flag) && front[flag] === false);
+  const failing = HINTS.find(([flag]) => !NON_BLOCKING_FLAGS.has(flag) && front[flag] === false);
   if (failing) return { ok: false, message: failing[1] };
 
-  const lightingOnly = HINTS.some(([flag]) => LIGHTING_FLAGS.has(flag) && front[flag] === false);
-  if (lightingOnly) return { ok: true };
+  const softOnly = HINTS.some(([flag]) => NON_BLOCKING_FLAGS.has(flag) && front[flag] === false);
+  if (softOnly) return { ok: true };
 
   return { ok: false, message: "This photo isn't clear enough for a reliable result. Please retake it in good light." };
 }
