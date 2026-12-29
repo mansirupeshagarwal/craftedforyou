@@ -13,7 +13,7 @@ export default function ContactPage() {
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const lines = [
-      "Hi Crafted for You,",
+      "Hi Unfilter You,",
       name && `Name: ${name}`,
       email && `Email: ${email}`,
       phone && `Phone: ${phone}`,

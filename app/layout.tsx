@@ -9,8 +9,8 @@ const montserrat = Montserrat({
 });
 
 export const metadata: Metadata = {
-  title: "Crafted for You",
-  description: "Science-led skincare, designed for Indian skin. Understand your skin before you buy.",
+  title: "Unfilter You",
+  description: "Skin Intelligence, designed for Indian skin. Understand your skin before you buy.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

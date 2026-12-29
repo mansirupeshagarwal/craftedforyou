@@ -85,10 +85,10 @@ export default function ShopHeader() {
               <div className="header__heading-logo-wrapper">
                 <picture className="uy-header-logo">
                   <img
-                    src="/images/logo.png"
-                    alt="Crafted for You"
-                    width={60}
-                    height={43}
+                    src="/images/unfilter-you-logo.png"
+                    alt="Unfilter You"
+                    width={92}
+                    height={60}
                     className="header__heading-logo motion-reduce"
                   />
                 </picture>

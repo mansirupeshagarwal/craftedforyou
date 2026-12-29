@@ -31,7 +31,7 @@ export default function LoginClient() {
 
   return (
     <main className="dp-login">
-      <img src="/images/logo.png" alt="Crafted for You" className="dp-logo" />
+      <img src="/images/unfilter-you-logo.png" alt="Unfilter You" className="dp-logo" />
       <h1>Dermat panel</h1>
       <p>Private. For the dermatologist call only.</p>
       <form onSubmit={onSubmit}>

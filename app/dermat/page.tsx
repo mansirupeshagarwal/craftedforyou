@@ -34,7 +34,7 @@ export default function DermatHomePage() {
   return (
     <main className="dp-home">
       <header className="dp-top">
-        <img src="/images/logo.png" alt="Crafted for You" className="dp-logo" />
+        <img src="/images/unfilter-you-logo.png" alt="Unfilter You" className="dp-logo" />
       </header>
       <h1>
         Your <em>patients</em>

@@ -19,12 +19,12 @@ export default function Footer() {
     <footer id="footer" className="ft">
       <div className="ft__main page-width">
         <div className="ft__brand">
-          <Image src="/images/logo.png" alt="Crafted for You" width={564} height={403} className="ft__logo" />
+          <Image src="/images/unfilter-you-logo-white.png" alt="Unfilter You" width={661} height={432} className="ft__logo" />
           <p className="ft__blurb">
             Science-led skincare, designed for Indian skin. Understand your skin before you buy.
           </p>
           <a href="#" className="ft__handle">
-            @CraftedForYou
+            @UnfilterYou
           </a>
         </div>
 
@@ -65,7 +65,7 @@ export default function Footer() {
       </div>
 
       <div className="ft__bar page-width">
-        © 2026 Crafted for You. All rights reserved. <span aria-hidden>|</span> Made with <HeartIcon /> by FarziEngineer
+        © 2026 Unfilter You. All rights reserved. <span aria-hidden>|</span> Made with <HeartIcon /> by FarziEngineer
       </div>
     </footer>
   );

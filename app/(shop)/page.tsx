@@ -3,8 +3,8 @@ import { ConcernsCarousel, FaqSection, FundamentalsSection, type FaqItem } from 
 
 const HOME_FAQS: FaqItem[] = [
   {
-    q: "What is Crafted for You?",
-    a: "Science-led skincare guidance designed for Indian skin. The idea is simple: understand your skin before you buy.",
+    q: "What is Unfilter You?",
+    a: "Skin Intelligence guidance designed for Indian skin. The idea is simple: understand your skin before you buy.",
   },
   {
     q: "How does the skin analysis work?",
@@ -41,7 +41,7 @@ export default function HomePage() {
     <>
       <section id="s-slideshow_kwAAXA" className="shopify-section section">
         <div className="uy-hero uy-spaced uy-hero--custom-h uy-hero--custom-h-m">
-          <div className="x-slideshow-component slider-mobile-gutter" role="region" aria-label="Crafted for You hero">
+          <div className="x-slideshow-component slider-mobile-gutter" role="region" aria-label="Unfilter You hero">
             <div className="slideshow banner banner--medium grid grid--1-col slider slider--everywhere">
               <div className="slideshow__slide grid__item grid--1-col slider__slide" id="Slide-slideshow_kwAAXA-1">
                 <div className="slideshow__media banner__media media">

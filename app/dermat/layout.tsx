@@ -3,7 +3,7 @@ import "../globals.css";
 import "./dermat.css";
 
 export const metadata: Metadata = {
-  title: "Dermat panel – Crafted for You",
+  title: "Dermat panel – Unfilter You",
   description: "Private dermatologist panel for booked calls.",
   robots: { index: false, follow: false },
 };

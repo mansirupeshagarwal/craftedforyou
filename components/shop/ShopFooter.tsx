@@ -31,13 +31,13 @@ export default function ShopFooter() {
         <div className="uy-ft__main">
           <div className="uy-ft__grid" data-cols="2" style={{ "--uy-ft-cols": 2 } as React.CSSProperties}>
             <div className="uy-ft__brand">
-              <Link href="/" className="uy-ft__logo" aria-label="Crafted for You">
-                <img src="/images/logo.png" alt="Crafted for You" width={300} height={214} loading="lazy" />
+              <Link href="/" className="uy-ft__logo" aria-label="Unfilter You">
+                <img src="/images/unfilter-you-logo-white.png" alt="Unfilter You" width={300} height={196} loading="lazy" />
               </Link>
               <p className="uy-ft__blurb">
-                Science-led skincare, designed for Indian skin. Understand your skin before you buy.
+                Skin Intelligence, designed for Indian skin. Understand your skin before you buy.
               </p>
-              <div className="uy-ft__handle">@CraftedForYou</div>
+              <div className="uy-ft__handle">@UnfilterYou</div>
             </div>
 
             <div className={`uy-ft__col ${openCol === "shop" ? "open" : ""}`} data-col>
@@ -147,7 +147,7 @@ export default function ShopFooter() {
           </div>
         </div>
         <div className="uy-ft__bar">
-          <span>© 2026 Crafted for You. All rights reserved.</span>
+          <span>© 2026 Unfilter You. All rights reserved.</span>
         </div>
       </footer>
     </section>

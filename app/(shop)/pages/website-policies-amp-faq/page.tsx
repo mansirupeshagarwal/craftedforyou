@@ -5,7 +5,7 @@ export default function ShippingPolicyPage() {
         <h1 className="main-page-title page-title h0">Shipping &amp; Return Policy</h1>
         <div className="rte">
           <p>
-            Crafted for You recommends third-party skincare products fulfilled directly by Amazon India and Blinkit.
+            Unfilter You recommends third-party skincare products fulfilled directly by Amazon India and Blinkit.
           </p>
           <h3>Shipping</h3>
           <p>

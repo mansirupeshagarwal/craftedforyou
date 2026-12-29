@@ -948,7 +948,7 @@ export default function PatientPanel({ patient }: { patient: Patient }) {
           <HomeIcon />
           Home
         </Link>
-        <img src="/images/logo.png" alt="Crafted for You" className="dp-logo" />
+        <img src="/images/unfilter-you-logo.png" alt="Unfilter You" className="dp-logo" />
         <div className="dp-tabs">
           <button className={tab === "consult" ? "on" : ""} onClick={() => setTab("consult")}>
             Consult

@@ -22,8 +22,8 @@ export default function Header() {
           {menuOpen ? <CloseIcon /> : <MenuIcon />}
         </button>
 
-        <a href="/" className="header__logo" aria-label="Crafted for You home">
-          <Image src="/images/logo.png" alt="Crafted for You" width={564} height={403} priority />
+        <a href="/" className="header__logo" aria-label="Unfilter You home">
+          <Image src="/images/unfilter-you-logo.png" alt="Unfilter You" width={661} height={432} priority />
         </a>
 
         <nav className="header__nav" aria-label="Main">

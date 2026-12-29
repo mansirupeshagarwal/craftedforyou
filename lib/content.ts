@@ -76,7 +76,7 @@ export const promises = [
 
 export const faqs = [
   {
-    q: "What is Crafted for You?",
+    q: "What is Unfilter You?",
     a: "Science-led skincare designed for Indian skin. The idea is simple: understand your skin before you buy.",
   },
   {
