@@ -132,3 +132,7 @@
 @media (prefers-reduced-motion: reduce) {
   .uy-jr__feat > img, .uy-jr__pic img { transition: none; }
 }
+
+/* Promise banner: banner.webp is 3:1 with baked-in text, so match its aspect ratio instead of cropping. */
+.uyp__banner { min-height: 0 !important; aspect-ratio: 3 / 1; background: #e9ecf8; }
+.uyp__pic img { object-fit: contain; }
