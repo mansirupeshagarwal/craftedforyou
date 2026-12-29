@@ -196,12 +196,34 @@ export default function HomePage() {
             } as React.CSSProperties
           }
         >
-          <div className="uyp__banner">
-            <picture className="uyp__pic">
-              <img src="/images/shop/banner.webp" alt="" loading="lazy" width={2400} height={800} />
-            </picture>
-            <div className="uyp__shade" />
-            <div className="uyp__copy" />
+          <div className="uy-derm">
+            <div className="uy-derm__photo">
+              <img
+                src="/images/shop/dr-reshma-ahuja.webp"
+                alt="Dr. Reshma Ahuja, Dermatologist"
+                width={648}
+                height={520}
+                loading="lazy"
+              />
+            </div>
+            <div className="uy-derm__copy">
+              <span className="uy-ed__eyebrow">Expert care &middot; Real results</span>
+              <h2 className="uy-derm__heading">
+                Dermatologist <span>guided.</span>
+              </h2>
+              <p className="uy-derm__text">
+                Our skincare logic is built with <strong>Dr. Reshma Ahuja</strong>, a Gold Medalist dermatologist in
+                Mumbai with 26+ years of clinical experience in Indian skin.
+              </p>
+              <a
+                className="uy-derm__link"
+                href="https://drreshmaahuja.com/"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                About Dr. Reshma Ahuja &rarr;
+              </a>
+            </div>
           </div>
           <div className="uyp__points">
             <div className="uyp__point">
