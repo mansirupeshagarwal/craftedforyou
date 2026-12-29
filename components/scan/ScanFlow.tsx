@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { fileToJpegDataUrl } from "@/components/analyze/image";
 import LiqaCamera from "@/components/analyze/LiqaCamera";
 import type { SkinProfile } from "@/lib/concerns";
@@ -60,21 +60,36 @@ const SKIP_CONCERNS = [
   { key: "lines", label: "Fine lines", hint: "Creases, less bounce" },
 ] as const;
 
-const SKIN_TYPES: { key: SkinType; label: string; hint: string }[] = [
-  { key: "dry", label: "Tight or flaky", hint: "Dry — feels like it needs cream" },
-  { key: "normal", label: "Comfortable", hint: "Normal — no shine, no tightness" },
-  { key: "combination", label: "Shiny T-zone only", hint: "Combination — forehead & nose" },
-  { key: "oily", label: "Shiny all over", hint: "Oily — blotting by lunch" },
+export type OwnKey = "wash" | "moist" | "spf" | "eye" | "serum";
+type Time = "AM" | "PM";
+type Rating = "bad" | "ok" | "good";
+/** What the shopper already uses: when they use it, and whether it works for them. */
+export type OwnRoutine = Partial<Record<OwnKey, { times: Time[]; rating?: Rating }>>;
+
+const OWN_PRODUCTS: { key: OwnKey; label: string }[] = [
+  { key: "wash", label: "Face wash" },
+  { key: "moist", label: "Moisturiser" },
+  { key: "spf", label: "Sunscreen" },
+  { key: "eye", label: "Under-eye gel or cream" },
+  { key: "serum", label: "Serum or treatment" },
 ];
 
-const MARKS_OPTIONS: [Marks, string][] = [
-  ["none", "No marks"],
-  ["brown", "Brown spots or tan"],
-  ["acne", "Marks where pimples were"],
-  ["patches", "Matching patches on both cheeks"],
-  ["pits", "Dents or pits"],
+const RATINGS: [Rating, string][] = [
+  ["bad", "Not OK"],
+  ["ok", "OK"],
+  ["good", "Good"],
+];
+
+/** Marks the scan can't judge. Some of them send the shopper to a dermatologist first. */
+const MARK_CHIPS: [Marks, string][] = [
+  ["acne", "Marks left by pimples"],
+  ["patches", "Matching brown patches on both cheeks"],
+  ["pits", "Acne dents or pits"],
   ["changing", "A mark that grows, bleeds, itches or changes colour"],
 ];
+
+/** Eye scores below this count as puffy eyes or dark circles in the routine rules. */
+const EYE_CONCERN_BELOW = 70;
 
 function estimateScoresFromConcerns(issues: string[]): Scores {
   const s: Scores = { breakouts: 92, pigmentation: 92, evenness: 92, lines: 92, pores: 92, hydration: 85 };
@@ -112,11 +127,10 @@ export default function ScanFlow() {
   const [sex, setSex] = useState<"f" | "m" | "x" | "">("");
   const [pregnant, setPregnant] = useState(false);
   const [prescription, setPrescription] = useState(false);
-  const [skinType, setSkinType] = useState<SkinType | "">("");
+  const [own, setOwn] = useState<OwnRoutine>({});
+  const [ownNone, setOwnNone] = useState(false);
   const [sensitive, setSensitive] = useState(false);
-  const [marks, setMarks] = useState<Marks | "">("");
-  const [puffyEyes, setPuffyEyes] = useState(false);
-  const [darkCircles, setDarkCircles] = useState(false);
+  const [marks, setMarks] = useState<Marks>("none");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [waConsent, setWaConsent] = useState(true);
@@ -132,7 +146,12 @@ export default function ScanFlow() {
   const [factIdx, setFactIdx] = useState(0);
 
   const fileRef = useRef<HTMLInputElement>(null);
-  const steps = skipScan ? (["concerns", "about", "skin", "contact"] as const) : (["about", "skin", "contact"] as const);
+  const owned = OWN_PRODUCTS.filter((p) => own[p.key]?.times.length);
+  const steps = [
+    ...(skipScan ? (["concerns", "routine"] as const) : (["about", "routine"] as const)),
+    ...(owned.length ? (["ratings"] as const) : []),
+    ...(skipScan ? (["about", "contact"] as const) : (["contact"] as const)),
+  ];
   const currentQuizKey = steps[quizStep] ?? "about";
 
   const startBackgroundScan = useCallback(async (dataUrl: string) => {
@@ -190,15 +209,16 @@ export default function ScanFlow() {
         const p: SkinProfile = data.profile;
         setProfile(p);
         setSimulation(data.simulation ?? null);
+        const eyeScore = (key: string) => p.metrics?.find((m) => m.key === key)?.score ?? 100;
         setFinalAnswers({
           age: ageBand === "under25" ? 22 : 28,
-          skinType: (skinType || p.skinType || "normal") as SkinType,
+          skinType: p.skinType ?? "normal",
           sensitive,
-          marks: (marks || "none") as Marks,
+          marks,
           prescription,
           pregnant,
-          puffyEyes,
-          darkCircles,
+          puffyEyes: eyeScore("puffiness") < EYE_CONCERN_BELOW,
+          darkCircles: eyeScore("dark_circles") < EYE_CONCERN_BELOW,
           scores: p.scores,
         });
         setStage("report");
@@ -209,7 +229,7 @@ export default function ScanFlow() {
         setSubmitBusy(false);
       }
     },
-    [ageBand, darkCircles, marks, phone, pregnant, prescription, puffyEyes, sensitive, skinType],
+    [ageBand, marks, phone, pregnant, prescription, sensitive],
   );
 
   // If we're on the loading screen waiting for the background scan to finish, proceed as soon as it's done.
@@ -288,6 +308,15 @@ export default function ScanFlow() {
     setQuizStep(0);
   };
 
+  const toggleOwn = (key: OwnKey, time: Time) => {
+    setOwnNone(false);
+    setOwn((prev) => {
+      const times = prev[key]?.times ?? [];
+      const next = times.includes(time) ? times.filter((t) => t !== time) : [...times, time].sort();
+      return { ...prev, [key]: next.length ? { ...prev[key], times: next } : undefined };
+    });
+  };
+
   const phoneDigits = phone.replace(/\D/g, "").replace(/^(91|0)(?=\d{10}$)/, "");
   const phoneValid = /^[6-9]\d{9}$/.test(phoneDigits);
   const nameValid = name.trim().length >= 2;
@@ -296,13 +325,13 @@ export default function ScanFlow() {
     if (skipScan) {
       setFinalAnswers({
         age: ageBand === "under25" ? 22 : 28,
-        skinType: (skinType || "normal") as SkinType,
+        skinType: (issues.includes("dry") ? "dry" : issues.includes("pores") ? "oily" : "normal") as SkinType,
         sensitive,
-        marks: (marks || (issues.includes("marks") ? "acne" : "none")) as Marks,
+        marks: marks === "none" && issues.includes("marks") ? "acne" : marks,
         prescription,
         pregnant,
-        puffyEyes,
-        darkCircles: darkCircles || issues.includes("eyes"),
+        puffyEyes: false,
+        darkCircles: issues.includes("eyes"),
         scores: estimateScoresFromConcerns(issues),
       });
       setStage("report");
@@ -576,7 +605,7 @@ export default function ScanFlow() {
                       {quizStep + 1} of {steps.length} &middot; About you
                     </span>
                     <h2 className="ufs-quiz__title">
-                      First, a little <em>about you.</em>
+                      {skipScan ? "A little" : "First, a little"} <em>about you.</em>
                     </h2>
                     <p className="ufs-quiz__sub">So we only recommend what&apos;s safe for you right now.</p>
 
@@ -648,10 +677,29 @@ export default function ScanFlow() {
                         </button>
                         <button
                           type="button"
-                          className={`ufs-quiz__chip ${!pregnant && !prescription ? "is-selected" : ""}`}
+                          className={`ufs-quiz__chip ${sensitive ? "is-selected" : ""}`}
+                          onClick={() => setSensitive((v) => !v)}
+                        >
+                          Very sensitive skin
+                        </button>
+                        {MARK_CHIPS.map(([id, label]) => (
+                          <button
+                            key={id}
+                            type="button"
+                            className={`ufs-quiz__chip ${marks === id ? "is-selected" : ""}`}
+                            onClick={() => setMarks(marks === id ? "none" : id)}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          className={`ufs-quiz__chip ${!pregnant && !prescription && !sensitive && marks === "none" ? "is-selected" : ""}`}
                           onClick={() => {
                             setPregnant(false);
                             setPrescription(false);
+                            setSensitive(false);
+                            setMarks("none");
                           }}
                         >
                           None of these
@@ -670,80 +718,103 @@ export default function ScanFlow() {
                   </>
                 )}
 
-                {currentQuizKey === "skin" && (
+                {currentQuizKey === "routine" && (
                   <>
                     <span className="ufs-quiz__eyebrow">
-                      {quizStep + 1} of {steps.length} &middot; Your skin
+                      {quizStep + 1} of {steps.length} &middot; Your routine
                     </span>
                     <h2 className="ufs-quiz__title">
-                      Tell us about your <em>skin.</em>
+                      What&apos;s in your routine <em>right now?</em>
                     </h2>
-                    <p className="ufs-quiz__sub">A photo can&apos;t tell us these. They keep your routine safe.</p>
-
-                    <div className="ufs-quiz__row">
-                      <div className="ufs-quiz__label">Wash your face, put nothing on. By midday it feels…</div>
-                      <div className="ufs-quiz__grid ufs-quiz__grid--2">
-                        {SKIN_TYPES.map((t) => (
-                          <button
-                            key={t.key}
-                            type="button"
-                            className={`ufs-quiz__opt ${skinType === t.key ? "is-selected" : ""}`}
-                            onClick={() => setSkinType(t.key)}
-                          >
-                            <span>{t.label}</span>
-                            <small>{t.hint}</small>
-                          </button>
-                        ))}
-                      </div>
+                    <p className="ufs-quiz__sub">Tap AM, PM or both. Skip what you don&apos;t use.</p>
+                    <div className="ufs-quiz__routine">
+                      {OWN_PRODUCTS.map((p) => (
+                        <Fragment key={p.key}>
+                          <span className="ufs-quiz__routine-name">{p.label}</span>
+                          {(["AM", "PM"] as const).map((time) => {
+                            const selected = !!own[p.key]?.times.includes(time);
+                            return (
+                              <button
+                                key={time}
+                                type="button"
+                                className={`ufs-quiz__toggle ${selected ? "is-selected" : ""}`}
+                                aria-pressed={selected}
+                                aria-label={`${p.label} ${time}`}
+                                disabled={p.key === "spf" && time === "PM"}
+                                onClick={() => toggleOwn(p.key, time)}
+                              >
+                                {time}
+                              </button>
+                            );
+                          })}
+                        </Fragment>
+                      ))}
                     </div>
-
-                    <div className="ufs-quiz__row">
-                      <div className="ufs-quiz__label">What do your marks look like?</div>
-                      <div className="ufs-quiz__chips">
-                        {MARKS_OPTIONS.map(([id, label]) => (
-                          <button
-                            key={id}
-                            type="button"
-                            className={`ufs-quiz__chip ${marks === id ? "is-selected" : ""}`}
-                            onClick={() => setMarks(id)}
-                          >
-                            {label}
-                          </button>
-                        ))}
-                      </div>
+                    <div className="ufs-quiz__chips">
+                      <button
+                        type="button"
+                        className={`ufs-quiz__chip ${ownNone ? "is-selected" : ""}`}
+                        aria-pressed={ownNone}
+                        onClick={() => {
+                          setOwnNone(!ownNone);
+                          setOwn({});
+                        }}
+                      >
+                        Nothing yet
+                      </button>
                     </div>
-
-                    <div className="ufs-quiz__row">
-                      <div className="ufs-quiz__label">Tick any that apply</div>
-                      <div className="ufs-quiz__chips">
-                        <button
-                          type="button"
-                          className={`ufs-quiz__chip ${sensitive ? "is-selected" : ""}`}
-                          onClick={() => setSensitive((v) => !v)}
-                        >
-                          Sensitive skin
-                        </button>
-                        <button
-                          type="button"
-                          className={`ufs-quiz__chip ${puffyEyes ? "is-selected" : ""}`}
-                          onClick={() => setPuffyEyes((v) => !v)}
-                        >
-                          Puffy or dry eyes
-                        </button>
-                        <button
-                          type="button"
-                          className={`ufs-quiz__chip ${darkCircles ? "is-selected" : ""}`}
-                          onClick={() => setDarkCircles((v) => !v)}
-                        >
-                          Dark circles or eye lines
-                        </button>
-                      </div>
-                    </div>
-
                     <button
                       type="button"
                       className="ufs-quiz__btn"
-                      disabled={!skinType || !marks}
+                      disabled={!ownNone && !owned.length}
+                      onClick={() => setQuizStep(quizStep + 1)}
+                    >
+                      Continue
+                    </button>
+                  </>
+                )}
+
+                {currentQuizKey === "ratings" && (
+                  <>
+                    <span className="ufs-quiz__eyebrow">
+                      {quizStep + 1} of {steps.length} &middot; Your routine
+                    </span>
+                    <h2 className="ufs-quiz__title">
+                      How is each one <em>working for you?</em>
+                    </h2>
+                    <p className="ufs-quiz__sub">Rate what you use. One tap each.</p>
+                    <div className="ufs-quiz__rates">
+                      {owned.map((p) => (
+                        <div key={p.key} className="ufs-quiz__rate">
+                          <div className="ufs-quiz__rate-name">
+                            <span>{p.label}</span>
+                            <span className="ufs-quiz__when">{own[p.key]!.times.join(" · ")}</span>
+                          </div>
+                          <div className="ufs-quiz__rate-opts" role="group" aria-label={`How is your ${p.label.toLowerCase()} working?`}>
+                            {RATINGS.map(([value, label]) => {
+                              const selected = own[p.key]?.rating === value;
+                              return (
+                                <button
+                                  key={value}
+                                  type="button"
+                                  className={`ufs-quiz__rate-opt ufs-quiz__rate-opt--${value} ${selected ? "is-selected" : ""}`}
+                                  aria-pressed={selected}
+                                  onClick={() =>
+                                    setOwn((prev) => ({ ...prev, [p.key]: { ...prev[p.key]!, rating: value } }))
+                                  }
+                                >
+                                  {label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      className="ufs-quiz__btn"
+                      disabled={!owned.every((p) => own[p.key]?.rating)}
                       onClick={() => setQuizStep(quizStep + 1)}
                     >
                       Continue
@@ -885,6 +956,7 @@ export default function ScanFlow() {
           <section className="ufs-stage ufs-stage--report">
             <ScanReport
               answers={finalAnswers}
+              own={own}
               profile={profile}
               photoUrl={photoUrl}
               batchId={batchId}

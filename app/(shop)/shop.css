@@ -1134,3 +1134,7 @@
       padding-bottom: 28px;
     }
   }
+/* Phone header: menu and Skin AI on the left, logo in the middle, search and cart on the right. */
+@media screen and (max-width: 989px) {
+  .header .header__icons .header__icon--search { order: 3; margin-left: auto; }
+}

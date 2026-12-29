@@ -8,6 +8,15 @@ import { amazonCart, DERMAT_WHATSAPP, getProduct, productImage, STEPS, type Prod
 import { buildPlan, type Answers, type Pick } from "@/lib/market/engine";
 import { priceRs, PRODUCT_COPY } from "@/lib/shop/collections";
 import { useCart } from "@/components/shop/CartContext";
+import type { OwnKey, OwnRoutine } from "./ScanFlow";
+
+/** Steps where the shopper's own product can stay. Serums can't: the rules pick those by concern. */
+const OWN_STEP: Partial<Record<Pick["step"], { key: OwnKey; phrase: string }>> = {
+  cleanse: { key: "wash", phrase: "your face wash" },
+  moisturise: { key: "moist", phrase: "your moisturiser" },
+  sunscreen: { key: "spf", phrase: "your sunscreen" },
+  eyes: { key: "eye", phrase: "your under-eye product" },
+};
 
 const R_COPY: Record<string, [string, string]> = {
   uniformness: ["Some patches are darker than the rest.", "Evens out colour. Takes 8 to 12 weeks."],
@@ -64,6 +73,7 @@ const STEP_TINT: Record<string, string> = {
 
 export default function ScanReport({
   answers,
+  own,
   profile,
   photoUrl,
   batchId,
@@ -74,6 +84,7 @@ export default function ScanReport({
   onDeletePhoto,
 }: {
   answers: Answers;
+  own: OwnRoutine;
   profile: SkinProfile | null;
   photoUrl: string | null;
   batchId: string;
@@ -85,6 +96,22 @@ export default function ScanReport({
 }) {
   const { addMany } = useCart();
   const plan = buildPlan(answers);
+  const keepsOwn = (step: Pick["step"], when: "AM" | "PM") => {
+    const mine = OWN_STEP[step] && own[OWN_STEP[step].key];
+    return !!mine && (mine.rating === "ok" || mine.rating === "good") && mine.times.includes(when);
+  };
+  // A product that already works for the shopper replaces ours at the times they use it.
+  const picks = plan.picks
+    .map((p) => ({ ...p, am: p.am && !keepsOwn(p.step, "AM"), pm: p.pm && !keepsOwn(p.step, "PM") }))
+    .filter((p) => p.am || p.pm);
+  const tips = own.serum
+    ? [
+        plan.route === "dermatologist"
+          ? "Ask the dermatologist whether to keep using your current serum or treatment."
+          : "Don't layer your current serum or treatment with a new one. Check with a dermatologist before using both.",
+        ...plan.tips,
+      ]
+    : plan.tips;
   const [time, setTime] = useState<"am" | "pm">("am");
   const [removed, setRemoved] = useState<Set<string>>(() => new Set());
   const [qty, setQty] = useState<Record<string, number>>({});
@@ -142,9 +169,15 @@ export default function ScanReport({
   const lowUnder60 = metrics.filter((m) => m.score < 60);
   const showDerma = plan.route === "dermatologist" || lowUnder60.length > 0;
 
-  const visiblePicks = plan.picks.filter((p) => (time === "am" ? p.am : p.pm));
+  const visiblePicks = picks.filter((p) => (time === "am" ? p.am : p.pm));
+  const ownVisible = STEPS.flatMap((step, order) => {
+    const mine = OWN_STEP[step.id];
+    if (!mine || !keepsOwn(step.id, time === "am" ? "AM" : "PM")) return [];
+    if (step.id === "eyes" && plan.route === "dermatologist") return [];
+    return [{ label: step.label, phrase: mine.phrase, order }];
+  });
   const keptVisible = visiblePicks.filter((p) => !removed.has(p.product));
-  const keptAll = plan.picks.filter((p) => !removed.has(p.product));
+  const keptAll = picks.filter((p) => !removed.has(p.product));
   const visibleSum = keptVisible.reduce((sum, p) => sum + getProduct(p.product)!.maxPrice * (qty[p.product] || 1), 0);
   const allProducts = keptAll.map((p) => getProduct(p.product)!);
   const amzAll = amazonCart(allProducts);
@@ -189,23 +222,27 @@ export default function ScanReport({
         </button>
       </header>
 
-      <div className="ufr__layout">
-        <dl className="ufr-cells">
+      <div className="ufr__layout" style={skipped ? { display: "block", maxWidth: 760, margin: "28px auto 0" } : undefined}>
+        <dl className="ufr-cells" style={skipped ? { gridTemplateColumns: "1fr 1fr" } : undefined}>
           <div>
             <dt>Skin type</dt>
             <dd style={{ textTransform: "capitalize" }}>{answers.skinType}</dd>
           </div>
-          <div>
-            <dt>Perceived age</dt>
-            <dd>{!skipped && profile?.age != null ? `${profile.age} years` : "–"}</dd>
-          </div>
-          <div>
-            <dt>Eyes age</dt>
-            <dd>{!skipped && profile?.eyesAge != null ? `${profile.eyesAge} years` : "–"}</dd>
-          </div>
+          {!skipped && (
+            <>
+              <div>
+                <dt>Perceived age</dt>
+                <dd>{profile?.age != null ? `${profile.age} years` : "–"}</dd>
+              </div>
+              <div>
+                <dt>Eyes age</dt>
+                <dd>{profile?.eyesAge != null ? `${profile.eyesAge} years` : "–"}</dd>
+              </div>
+            </>
+          )}
           <div>
             <dt>Main find</dt>
-            <dd>{plan.concern ?? focus?.name ?? "Basics only"}</dd>
+            <dd>{focus?.name ?? plan.concern ?? "Basics only"}</dd>
           </div>
         </dl>
 
@@ -330,7 +367,7 @@ export default function ScanReport({
               Your routine is ready
             </h3>
             <p className="ufr-routine__sub">
-              {plan.picks.length} products matched to your skin. Remove anything you already have.
+              {picks.length} {picks.length === 1 ? "product" : "products"} matched to your skin. Remove anything you don&apos;t need.
             </p>
 
             <div className="ufr-times" role="tablist" aria-label="Routine time">
@@ -355,6 +392,13 @@ export default function ScanReport({
             </div>
 
             <div className="ufr-list">
+              {ownVisible.map((mine) => (
+                <article key={mine.label} className="ufr-item ufr-card" style={{ order: mine.order }}>
+                  <p className="ufr-card__eyebrow">{mine.label}</p>
+                  <h4 className="ufr-item__title">Keep using {mine.phrase}</h4>
+                  <p className="ufr-item__target">You said it works for you, so this step stays yours.</p>
+                </article>
+              ))}
               {visiblePicks.map((pick, idx) => {
                 const product = getProduct(pick.product)!;
                 const copy = PRODUCT_COPY[product.id];
@@ -369,6 +413,7 @@ export default function ScanReport({
                   <article
                     key={`${time}-${product.id}`}
                     className={`ufr-item ufr-card is-hi ${isRemoved ? "is-removed" : ""}`}
+                    style={{ order: STEPS.indexOf(step) }}
                   >
                     <div className="ufr-card__top">
                       <Link
@@ -515,11 +560,11 @@ export default function ScanReport({
               </div>
             )}
 
-            {plan.tips.length > 0 && (
+            {tips.length > 0 && (
               <div style={{ marginTop: "2.4rem", padding: "1.6rem", borderRadius: "1.4rem", background: "#f4f1f8" }}>
                 <h4 style={{ margin: "0 0 0.8rem", fontSize: "1.5rem" }}>How to use your routine</h4>
                 <ul style={{ margin: 0, paddingLeft: "1.8rem", fontSize: "1.4rem", lineHeight: 1.6 }}>
-                  {plan.tips.map((t) => (
+                  {tips.map((t) => (
                     <li key={t}>{t}</li>
                   ))}
                   <li>Scan again after 28 days to track progress.</li>
