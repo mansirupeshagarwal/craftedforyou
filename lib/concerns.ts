@@ -14,7 +14,32 @@ const ROUTINE_PARAMS: Record<keyof Scores, string> = {
   hydration: "hydration",
 };
 
-export type SkinProfile = { scores: Scores; skinType: SkinType | null };
+export type ReportMetric = {
+  key: string;
+  name: string;
+  score: number;
+  mask: string | null;
+};
+
+const REPORT_PARAMS: { key: string; name: string }[] = [
+  { key: "uniformness", name: "Uniformness" },
+  { key: "dark_circles", name: "Dark circles" },
+  { key: "redness", name: "Redness" },
+  { key: "breakouts", name: "Breakouts" },
+  { key: "pores", name: "Pores" },
+  { key: "lines", name: "Lines" },
+  { key: "puffiness", name: "Under eye puffiness" },
+  { key: "pigmentation", name: "Pigmentation" },
+  { key: "sagging", name: "Sagging" },
+];
+
+export type SkinProfile = {
+  scores: Scores;
+  skinType: SkinType | null;
+  age?: number | null;
+  eyesAge?: number | null;
+  metrics?: ReportMetric[];
+};
 
 /** Returns null when a score is missing: a guess could hide a reason to see a dermatologist. */
 export function readProfile(parameters: Record<string, HautParam | undefined>): SkinProfile | null {
@@ -26,7 +51,20 @@ export function readProfile(parameters: Record<string, HautParam | undefined>): 
   }
   const raw = String(parameters.skin_type?.classification ?? "").toLowerCase();
   const skinType = (["oily", "combination", "normal", "dry"] as const).find((type) => raw.includes(type)) ?? null;
-  return { scores, skinType };
+
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.round(v) : null);
+  const age = num(parameters.age?.age ?? parameters.age?.value);
+  const eyesAge = num(parameters.eyes_age?.eyes_age ?? parameters.eyes_age?.age ?? parameters.eyes_age?.value);
+
+  const metrics: ReportMetric[] = REPORT_PARAMS.flatMap(({ key, name }) => {
+    const p = parameters[key];
+    if (!p || p.error || typeof p.score !== "number") return [];
+    const maskRaw = p.masks?.front?.original;
+    const mask = typeof maskRaw === "string" && maskRaw ? maskRaw : null;
+    return [{ key, name, score: Math.max(0, Math.min(100, Math.round(p.score))), mask }];
+  }).sort((a, b) => a.score - b.score);
+
+  return { scores, skinType, age, eyesAge, metrics };
 }
 
 /**
@@ -43,7 +81,15 @@ const CONCERN_PARAMS: Record<ConcernId, string[]> = {
   "dark-circles": ["dark_circles", "puffiness", "under_eye_lines", "lacrimal_grooves"],
 };
 
-type HautParam = { score?: unknown; error?: unknown; classification?: unknown };
+type HautParam = {
+  score?: unknown;
+  error?: unknown;
+  classification?: unknown;
+  age?: unknown;
+  eyes_age?: unknown;
+  value?: unknown;
+  masks?: { front?: { original?: unknown } };
+};
 
 export type ConcernResult = {
   concern: ConcernId;

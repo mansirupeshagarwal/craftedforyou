@@ -1,4 +1,4 @@
-import { demoMode, getScan, HautError, isValidBatchId, startScan } from "@/lib/analysis";
+import { demoMode, getScan, getSimulation, HautError, isValidBatchId, startScan } from "@/lib/analysis";
 import { rateLimited } from "@/lib/rate-limit";
 
 const MAX_BYTES = 4 * 1024 * 1024;
@@ -35,9 +35,15 @@ export async function POST(request: Request) {
 
 /** Poll a scan. Never returns the concern: that is only released after a phone number. */
 export async function GET(request: Request) {
-  const batchId = new URL(request.url).searchParams.get("batchId") ?? "";
+  const params = new URL(request.url).searchParams;
+  const batchId = params.get("batchId") ?? "";
   if (!isValidBatchId(batchId)) {
     return Response.json({ error: "Unknown scan." }, { status: 400 });
+  }
+
+  if (params.get("sim") === "1") {
+    const simulation = await getSimulation(batchId);
+    return Response.json({ simulation });
   }
 
   try {

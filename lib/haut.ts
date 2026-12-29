@@ -85,7 +85,18 @@ export async function startAnalysis(image: Buffer): Promise<string> {
   return upload.image_batch_id;
 }
 
-export type HautParameters = Record<string, { score?: unknown; error?: unknown; classification?: unknown } | undefined>;
+export type HautParameters = Record<
+  string,
+  {
+    score?: unknown;
+    error?: unknown;
+    classification?: unknown;
+    age?: unknown;
+    eyes_age?: unknown;
+    value?: unknown;
+    masks?: { front?: { original?: unknown } };
+  } | undefined
+>;
 
 /** SkinGPT effect shown on the result card: "UnfilterYou Routine: 4/8/12 weeks". */
 const SKINGPT_EFFECT_ID = process.env.HAUT_SKINGPT_EFFECT_ID ?? "eff_2jXfYqp3n6liPKYR";
@@ -95,13 +106,15 @@ type GeneratedImage = {
   status?: string;
   url?: string;
   effect_id?: string;
+  effect_variant?: { title?: unknown };
   meta?: { prompt?: { name?: unknown } };
 };
 
-export type Simulation = { url: string; label: string };
+export type SimulationLevel = { url: string; label: string; weeks: number };
+export type Simulation = { url: string; label: string; levels?: SimulationLevel[] };
 
 /**
- * The user's face after the routine at SHOW_WEEKS weeks, from SkinGPT.
+ * The user's face after the routine from SkinGPT.
  * Returns null if SkinGPT hasn't finished or isn't enabled, so the result still shows without it.
  */
 export async function fetchSimulation(batchId: string): Promise<Simulation | null> {
@@ -117,15 +130,21 @@ export async function fetchSimulation(batchId: string): Promise<Simulation | nul
   );
 
   const weeks = (img: GeneratedImage) => {
-    const name = typeof img.meta?.prompt?.name === "string" ? img.meta.prompt.name : "";
+    const name =
+      (typeof img.effect_variant?.title === "string" ? img.effect_variant.title : "") ||
+      (typeof img.meta?.prompt?.name === "string" ? img.meta.prompt.name : "");
     return Number(name.match(/(\d+)\s*week/i)?.[1] ?? NaN);
   };
 
-  const exact = ready.find((img) => weeks(img) === SHOW_WEEKS);
-  const chosen = exact ?? ready.filter((img) => !Number.isNaN(weeks(img))).sort((a, b) => weeks(b) - weeks(a))[0];
+  const levels: SimulationLevel[] = ready
+    .map((img) => ({ url: img.url, weeks: weeks(img), label: `${weeks(img)} weeks` }))
+    .filter((l) => !Number.isNaN(l.weeks))
+    .sort((a, b) => a.weeks - b.weeks);
+
+  const chosen = levels.find((l) => l.weeks === SHOW_WEEKS) ?? levels[levels.length - 1];
   if (!chosen) return null;
 
-  return { url: chosen.url, label: `After ${weeks(chosen)} weeks of your routine` };
+  return { url: chosen.url, label: `After ${chosen.weeks} weeks of your routine`, levels };
 }
 
 export type HautOutcome =

@@ -1,9 +1,16 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
+  redirects: () => [
+    { source: "/shop", destination: "/collections/all-products", permanent: false },
+    { source: "/analyze", destination: "/pages/ai_demo", permanent: false },
+    { source: "/dermatologist", destination: "/pages/ai_demo", permanent: false },
+    { source: "/collections/all", destination: "/collections/all-products", permanent: false },
+    { source: "/pages/privacy-policy-1", destination: "https://craftedforyou.shop/pages/privacy-policy-1", permanent: false },
+    { source: "/pages/terms-of-service", destination: "https://craftedforyou.shop/pages/terms-of-service", permanent: false },
+  ],
   headers: () => [
     {
       // The Claude sign-in page under /api/mcp sets its own, stricter headers.
