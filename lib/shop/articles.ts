@@ -93,3 +93,20 @@ export const ARTICLES: Article[] = [
 export function getArticle(slug: string) {
   return ARTICLES.find((a) => a.slug === slug);
 }
+
+/** Topic label, photo description and optional second photo for each article, by number. */
+export const ARTICLE_LOOK: Record<number, { tag: string; alt: string; inset?: string }> = {
+  1: { tag: "Basics", alt: "A cleanser, a moisturiser and a sunscreen on lavender stone" },
+  2: { tag: "Dark circles", alt: "Close-up of natural dark circles under a brown eye", inset: "/images/shop/concern-dark-circles.webp" },
+  3: { tag: "Makeup", alt: "Foundation swatches beside a makeup sponge and brush" },
+  4: { tag: "Ingredients", alt: "A drop of clear serum falling from a glass dropper" },
+  5: { tag: "Ingredients", alt: "Glass beakers and dishes filled with serums", inset: "/images/shop/concern-pigmentation.webp" },
+  6: { tag: "Skin types", alt: "Clear bubbly gel meeting thick white cream", inset: "/images/shop/concern-acne.webp" },
+  7: { tag: "Seasonal", alt: "Hands scooping rich cream from a jar beside a glass of chai" },
+  8: { tag: "Basics", alt: "A tall, wobbly stack of skincare jars and tubes" },
+  9: { tag: "Routines", alt: "A woman applying cream in a round mirror", inset: "/images/shop/concern-ageing.webp" },
+  10: { tag: "Glow", alt: "Dewy cheek with water droplets and visible pores", inset: "/images/shop/concern-dullness.webp" },
+};
+
+export const articlePhoto = (num: number, small = false) =>
+  `/images/articles/${String(num).padStart(2, "0")}${small ? "-sm" : ""}.webp`;

@@ -1,4 +1,5 @@
 import "./shop.css";
+import "./editorial.css";
 import { CartProvider } from "@/components/shop/CartContext";
 import CartDrawer from "@/components/shop/CartDrawer";
 import ShopFooter from "@/components/shop/ShopFooter";

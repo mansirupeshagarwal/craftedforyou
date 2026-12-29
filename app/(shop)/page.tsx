@@ -1,5 +1,8 @@
 import Link from "next/link";
 import { ConcernsCarousel, FaqSection, FundamentalsSection, type FaqItem } from "@/components/shop/HomeSections";
+import { JournalSection } from "@/components/shop/Journal";
+import ReelsSection from "@/components/shop/ReelsSection";
+import StarterCombos from "@/components/shop/StarterCombos";
 
 const HOME_FAQS: FaqItem[] = [
   {
@@ -167,7 +170,9 @@ export default function HomePage() {
       </section>
 
       <FundamentalsSection />
+      <StarterCombos />
       <ConcernsCarousel />
+      <ReelsSection />
 
       <section id="s-uy_promise" className="shopify-section uy-promise-banner">
         <div
@@ -217,6 +222,8 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+
+      <JournalSection />
 
       <FaqSection
         headingStart="We're"
