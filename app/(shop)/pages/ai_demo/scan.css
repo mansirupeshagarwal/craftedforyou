@@ -46,3 +46,9 @@
   .ufr .uy-store b { font-size: 14px; }
   .uy-stores { gap: 8px; }
 }
+
+/* The page layout is flex, so without a width the scan card shrinks to fit whatever is inside it. */
+.ufs { width: 100%; }
+@media screen and (min-width: 750px) {
+  .ufs .ufs-quiz { max-width: 680px; }
+}
