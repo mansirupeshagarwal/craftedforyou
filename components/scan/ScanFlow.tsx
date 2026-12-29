@@ -406,9 +406,10 @@ export default function ScanFlow() {
                     Live scan
                   </span>
                 </div>
-                <div className="ufs-camera__frame">
+                <div className="ufs-camera__frame" id="diag-stage-camera" style={{ width: "100%", minHeight: "480px" }}>
                   <LiqaCamera
                     license={LIQA_LICENSE}
+                    embedded
                     onCapture={(blob) => void handleCapturedBlob(blob)}
                     onCancel={() => setStage("intake")}
                     onError={(msg) => {
@@ -417,6 +418,10 @@ export default function ScanFlow() {
                     }}
                   />
                 </div>
+                <span className="ufs-corner ufs-corner--tl" />
+                <span className="ufs-corner ufs-corner--tr" />
+                <span className="ufs-corner ufs-corner--bl" />
+                <span className="ufs-corner ufs-corner--br" />
               </div>
               <aside className="ufs-camera__aside">
                 <span className="ufs-numeral">02</span>
@@ -426,6 +431,13 @@ export default function ScanFlow() {
                 <div className="ufs-camera__alts">
                   <span className="ufs-camera__alts-label">Or add your photo another way</span>
                   <button type="button" className="ufs-option" onClick={() => fileRef.current?.click()}>
+                    <span className="ufs-option__icon" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                        <polyline points="17 8 12 3 7 8" />
+                        <line x1="12" y1="3" x2="12" y2="15" />
+                      </svg>
+                    </span>
                     <span className="ufs-option__title">Upload a photo</span>
                     <span className="ufs-option__text">
                       Use a recent, front-facing selfie in good light, without filters or makeup.

@@ -36,11 +36,13 @@ export default function LiqaCamera({
   onCapture,
   onCancel,
   onError,
+  embedded = false,
 }: {
   license: string;
   onCapture: (blob: Blob) => void;
   onCancel: () => void;
   onError: (message: string) => void;
+  embedded?: boolean;
 }) {
   const ref = useRef<HTMLElement>(null);
   const [ready, setReady] = useState(() => typeof window !== "undefined" && !!customElements.get("hautai-liqa"));
@@ -89,6 +91,23 @@ export default function LiqaCamera({
       el.removeEventListener("error", handleError);
     };
   }, [ready, onCapture, onCancel, onError]);
+
+  if (embedded) {
+    return ready ? (
+      createElement("hautai-liqa", {
+        ref,
+        license,
+        preset: "face",
+        sources: "front_camera",
+        "required-lighting": "none",
+        style: { display: "block", width: "100%", height: "100%" },
+      })
+    ) : (
+      <div style={{ display: "grid", placeItems: "center", width: "100%", height: "100%", color: "#fff", fontSize: "1.4rem" }}>
+        Starting smart camera…
+      </div>
+    );
+  }
 
   return (
     <div className="az__card az__camera az__camera--liqa">
