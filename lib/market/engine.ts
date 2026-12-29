@@ -73,13 +73,13 @@ function treat(a: Answers): { concern: string | null; picks: Pick[]; tips: strin
 
   if (breakouts < 70) {
     const picks: Pick[] = [
-      { ...night, product: "salicylic", why: `Your breakouts score is ${breakouts}. Clearing pimples comes first.` },
+      { ...night, product: "salicylic", why: `Your breakouts score is ${breakouts} out of 100. Under 70, we treat active pimples before anything else.` },
     ];
     if (acneMarks) {
       picks.push({
         ...morning,
         product: "niacinamide",
-        why: "For the marks pimples leave behind.",
+        why: "You told us pimples leave marks on your skin. This one is for those marks, once the pimples are under control.",
         note: "Start 2 weeks after the night serum",
       });
     }
@@ -98,12 +98,12 @@ function treat(a: Answers): { concern: string | null; picks: Pick[]; tips: strin
 
   if (tone < 70) {
     const concern = acneMarks ? "Acne marks" : "Pigmentation";
-    const why = `Your ${pigmentation <= evenness ? "pigmentation" : "even tone"} score is ${tone}.`;
+    const why = `Your ${pigmentation <= evenness ? "pigmentation" : "even tone"} score is ${tone} out of 100, so ${acneMarks ? "fading acne marks" : "fading dark spots"} is your main goal.`;
     return {
       concern,
       picks: [
         a.sensitive
-          ? { ...night, product: "arbutin", why: `${why} This is the pick for sensitive skin.` }
+          ? { ...night, product: "arbutin", why: `${why} You said your skin is sensitive, so we chose the gentler serum.` }
           : { ...night, product: "tyrodin", why },
       ],
       tips: acneMarks
@@ -117,8 +117,8 @@ function treat(a: Answers): { concern: string | null; picks: Pick[]; tips: strin
       concern: "Fine lines",
       picks: [
         a.age >= 25
-          ? { ...night, product: "retinol", why: `Your fine lines score is ${lines} and you are 25 or over.` }
-          : { ...night, product: "peptides", why: `Your fine lines score is ${lines} and you are under 25.` },
+          ? { ...night, product: "retinol", why: `Your fine lines score is ${lines} out of 100. You are 25 or over, so a low-strength retinol fits.` }
+          : { ...night, product: "peptides", why: `Your fine lines score is ${lines} out of 100. You are under 25, so we chose peptides instead of retinol.` },
       ],
       tips: [],
     };
@@ -127,7 +127,7 @@ function treat(a: Answers): { concern: string | null; picks: Pick[]; tips: strin
   if (acneMarks) {
     return {
       concern: "Keeping acne marks away",
-      picks: [{ ...morning, product: "niacinamide", why: "Your marks have faded. This helps keep them away." }],
+      picks: [{ ...morning, product: "niacinamide", why: "Your tone score is good, but you get marks after pimples. This helps keep new ones away." }],
       tips: [],
     };
   }
@@ -140,7 +140,9 @@ function treat(a: Answers): { concern: string | null; picks: Pick[]; tips: strin
         {
           ...night,
           product: "niacinamide",
-          why: pores < 90 ? `Your pores score is ${pores}.` : `Your skin is ${a.skinType} with a breakouts score of ${breakouts}.`,
+          why: pores < 90
+              ? `Your pores score is ${pores} out of 100. This serum is our pick for oil and visible pores.`
+              : `Your skin is ${a.skinType} and your breakouts score is ${breakouts} out of 100. This serum is our pick for extra oil.`,
         },
       ],
       tips: [],
@@ -150,7 +152,7 @@ function treat(a: Answers): { concern: string | null; picks: Pick[]; tips: strin
   if (tone < 90) {
     return {
       concern: "Dull skin",
-      picks: [{ ...morning, product: "vitamin-c", why: `Mild uneven tone, with a score of ${tone}.` }],
+      picks: [{ ...morning, product: "vitamin-c", why: `Your tone score is ${tone} out of 100, which is mildly uneven. This serum is our pick for dull skin.` }],
       tips: [],
     };
   }
@@ -165,12 +167,14 @@ export function buildPlan(a: Answers): Plan {
   const reasons = dermatReasons(a);
 
   const moisturiser: Pick = dry
-    ? { step: "moisturise", product: "cetaphil", why: "For dry skin.", ...both, note: "Mainly at night" }
-    : { step: "moisturise", product: "hydraveil", why: `A gel for ${a.skinType} skin.`, ...both };
+    ? { step: "moisturise", product: "cetaphil", why: "Your skin is dry, so you need a rich cream rather than a light gel.", ...both, note: "Mainly at night" }
+    : { step: "moisturise", product: "hydraveil", why: `Your skin is ${a.skinType}, so a light gel suits it better than a heavy cream.`, ...both };
   const mildSunscreen: Pick = {
     step: "sunscreen",
     product: "spf60",
-    why: a.sensitive ? "For sensitive skin." : `For ${a.skinType} skin.`,
+    why: a.sensitive
+      ? "Everyone needs sunscreen each morning. You said your skin is sensitive, so this is our match."
+      : `Everyone needs sunscreen each morning. This is our match for ${a.skinType} skin.`,
     am: true,
     pm: false,
   };
@@ -181,9 +185,9 @@ export function buildPlan(a: Answers): Plan {
       reasons,
       concern: null,
       picks: [
-        { step: "cleanse", product: "cerave", why: "A basic cleanser until the call.", ...both },
+        { step: "cleanse", product: "cerave", why: "You should speak to a dermatologist first. This is a gentle cleanser to use until then.", ...both },
         moisturiser,
-        { ...mildSunscreen, why: "Basic sun protection until the call." },
+        { ...mildSunscreen, why: "Sun can make marks darker. This protects your skin while you wait for the dermatologist." },
       ],
       tips: ["No treatment serum, retinol or eye cream until the dermatologist decides."],
     };
@@ -192,8 +196,8 @@ export function buildPlan(a: Answers): Plan {
   const treatment = treat(a);
   const picks: Pick[] = [
     dry || a.sensitive
-      ? { step: "cleanse", product: "cerave", why: `For ${a.sensitive ? "sensitive" : "dry"} skin.`, ...both }
-      : { step: "cleanse", product: "simple", why: `For ${a.skinType} skin.`, ...both },
+      ? { step: "cleanse", product: "cerave", why: `Your skin is ${a.sensitive ? "sensitive" : "dry"}, so you need a gentle cleanser that doesn't foam.`, ...both }
+      : { step: "cleanse", product: "simple", why: `Your skin is ${a.skinType}. This washes off oil and dirt and is mild enough for twice a day.`, ...both },
     ...treatment.picks,
   ];
 
@@ -201,7 +205,7 @@ export function buildPlan(a: Answers): Plan {
     picks.push({
       step: "hydrate",
       product: "hyaluronic",
-      why: `Your hydration score is ${a.scores.hydration}.`,
+      why: `Your hydration score is ${a.scores.hydration} out of 100. Under 70, we add a serum that holds water in the skin.`,
       ...both,
     });
   }
@@ -209,16 +213,16 @@ export function buildPlan(a: Answers): Plan {
   picks.push(moisturiser);
   picks.push(
     oily && !a.sensitive
-      ? { step: "sunscreen", product: "deconstruct", why: `A gel for ${a.skinType} skin.`, am: true, pm: false }
+      ? { step: "sunscreen", product: "deconstruct", why: `Everyone needs sunscreen each morning. Your skin is ${a.skinType}, so we chose a light gel.`, am: true, pm: false }
       : mildSunscreen,
   );
 
   const tips = [...treatment.tips];
   if (a.puffyEyes) {
-    picks.push({ step: "eyes", product: "barrier-plus", why: "For puffy or dry eyes.", am: true, pm: false });
+    picks.push({ step: "eyes", product: "barrier-plus", why: "Your results show puffiness under the eyes. This is our pick for that.", am: true, pm: false });
   }
   if (a.darkCircles && a.age >= 25) {
-    picks.push({ step: "eyes", product: "eye-cream", why: "For dark circles or eye lines.", am: false, pm: true });
+    picks.push({ step: "eyes", product: "eye-cream", why: "Your results show dark circles. You are 25 or over, so an eye cream with retinal fits.", am: false, pm: true });
   }
   if (a.darkCircles && a.age < 25) {
     tips.push("The dark circles cream contains retinal, so we only suggest it from age 25.");

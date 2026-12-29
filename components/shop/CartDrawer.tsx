@@ -27,7 +27,10 @@ export default function CartDrawer() {
 
   const isEmpty = resolved.length === 0;
   const total = resolved.reduce((sum, x) => sum + x.product.maxPrice * x.qty, 0);
-  const amz = amazonCart(resolved.map((x) => x.product));
+  const amz = amazonCart(
+    resolved.map((x) => x.product),
+    Object.fromEntries(resolved.map((x) => [x.product.id, x.qty])),
+  );
 
   return (
     <div className={`x-cart-drawer drawer ${open ? "active" : ""} ${isEmpty ? "is-empty" : ""}`}>

@@ -4,9 +4,9 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { ReportMetric, SkinProfile } from "@/lib/concerns";
 import type { Simulation } from "@/lib/haut";
-import { amazonCart, DERMAT_WHATSAPP, getProduct, productImage, STEPS, type ProductId } from "@/lib/market/catalog";
+import { amazonCart, DERMAT_WHATSAPP, getProduct, HOW_TO, productImage, STEPS, type ProductId } from "@/lib/market/catalog";
 import { buildPlan, type Answers, type Pick } from "@/lib/market/engine";
-import { priceRs, PRODUCT_COPY } from "@/lib/shop/collections";
+import { priceRs } from "@/lib/shop/collections";
 import { useCart } from "@/components/shop/CartContext";
 import type { OwnKey, OwnRoutine } from "./ScanFlow";
 
@@ -112,10 +112,8 @@ export default function ScanReport({
         ...plan.tips,
       ]
     : plan.tips;
-  const [time, setTime] = useState<"am" | "pm">("am");
   const [removed, setRemoved] = useState<Set<string>>(() => new Set());
   const [qty, setQty] = useState<Record<string, number>>({});
-  const [openDetails, setOpenDetails] = useState<Set<string>>(() => new Set());
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sheetKey, setSheetKey] = useState<string | null>(null);
   const [faceIdx, setFaceIdx] = useState(0);
@@ -169,18 +167,33 @@ export default function ScanReport({
   const lowUnder60 = metrics.filter((m) => m.score < 60);
   const showDerma = plan.route === "dermatologist" || lowUnder60.length > 0;
 
-  const visiblePicks = picks.filter((p) => (time === "am" ? p.am : p.pm));
-  const ownVisible = STEPS.flatMap((step, order) => {
-    const mine = OWN_STEP[step.id];
-    if (!mine || !keepsOwn(step.id, time === "am" ? "AM" : "PM")) return [];
-    if (step.id === "eyes" && plan.route === "dermatologist") return [];
-    return [{ label: step.label, phrase: mine.phrase, order }];
-  });
-  const keptVisible = visiblePicks.filter((p) => !removed.has(p.product));
   const keptAll = picks.filter((p) => !removed.has(p.product));
-  const visibleSum = keptVisible.reduce((sum, p) => sum + getProduct(p.product)!.maxPrice * (qty[p.product] || 1), 0);
-  const allProducts = keptAll.map((p) => getProduct(p.product)!);
-  const amzAll = amazonCart(allProducts);
+  const total = keptAll.reduce((sum, p) => sum + getProduct(p.product)!.maxPrice * (qty[p.product] || 1), 0);
+  const amzAll = amazonCart(
+    keptAll.map((p) => getProduct(p.product)!),
+    qty,
+  );
+
+  /** Everything to use at one time of day, in order: our picks plus products the shopper keeps. */
+  const routineFor = (when: "AM" | "PM") =>
+    STEPS.flatMap((step) => {
+      const mine = OWN_STEP[step.id];
+      const keepsMine = mine && keepsOwn(step.id, when) && !(step.id === "eyes" && plan.route === "dermatologist");
+      return [
+        ...(keepsMine
+          ? [{ key: `own-${step.id}`, label: step.label, name: mine.phrase.replace("your", "Your own"), how: "Keep using it as you do now.", img: null }]
+          : []),
+        ...keptAll
+          .filter((p) => p.step === step.id && (when === "AM" ? p.am : p.pm))
+          .map((p) => ({
+            key: p.product,
+            label: step.label,
+            name: getProduct(p.product)!.name,
+            how: [HOW_TO[p.product], p.note && `${p.note}.`].filter(Boolean).join(" "),
+            img: productImage(p.product),
+          })),
+      ];
+    });
 
   const scrollFace = (next: number) => {
     const el = facesRef.current;
@@ -189,15 +202,6 @@ export default function ScanReport({
     setFaceIdx(clamped);
     const first = el.firstElementChild as HTMLElement | null;
     if (first) el.scrollTo({ left: clamped * (first.offsetWidth + 12), behavior: "smooth" });
-  };
-
-  const toggleDetails = (key: string) => {
-    setOpenDetails((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
   };
 
   const addRoutineToCart = (picks: Pick[]) => {
@@ -364,57 +368,21 @@ export default function ScanReport({
               {skipped ? "Matched to your answers" : "Picked by our skin AI & dermatologist rules"}
             </p>
             <h3 className="ufr-h2" id="ufr-routine-title">
-              Your routine is ready
+              Your products
             </h3>
             <p className="ufr-routine__sub">
               {picks.length} {picks.length === 1 ? "product" : "products"} matched to your skin. Remove anything you don&apos;t need.
             </p>
 
-            <div className="ufr-times" role="tablist" aria-label="Routine time">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={time === "am"}
-                className={time === "am" ? "is-on" : ""}
-                onClick={() => setTime("am")}
-              >
-                Morning
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={time === "pm"}
-                className={time === "pm" ? "is-on" : ""}
-                onClick={() => setTime("pm")}
-              >
-                Night
-              </button>
-            </div>
-
             <div className="ufr-list">
-              {ownVisible.map((mine) => (
-                <article key={mine.label} className="ufr-item ufr-card" style={{ order: mine.order }}>
-                  <p className="ufr-card__eyebrow">{mine.label}</p>
-                  <h4 className="ufr-item__title">Keep using {mine.phrase}</h4>
-                  <p className="ufr-item__target">You said it works for you, so this step stays yours.</p>
-                </article>
-              ))}
-              {visiblePicks.map((pick, idx) => {
+              {picks.map((pick) => {
                 const product = getProduct(pick.product)!;
-                const copy = PRODUCT_COPY[product.id];
                 const step = STEPS.find((s) => s.id === pick.step)!;
                 const isRemoved = removed.has(product.id);
                 const q = qty[product.id] || 1;
-                const isOpen = openDetails.has(product.id);
-                const whenText =
-                  pick.am && pick.pm ? "Use morning and night" : pick.am ? "Use every morning" : "Use every night";
 
                 return (
-                  <article
-                    key={`${time}-${product.id}`}
-                    className={`ufr-item ufr-card is-hi ${isRemoved ? "is-removed" : ""}`}
-                    style={{ order: STEPS.indexOf(step) }}
-                  >
+                  <article key={product.id} className={`ufr-item ufr-card ${isRemoved ? "is-removed" : ""}`}>
                     <div className="ufr-card__top">
                       <Link
                         className={`ufr-item__media is-${STEP_TINT[pick.step] || "lav"}`}
@@ -423,154 +391,142 @@ export default function ScanReport({
                         <img src={productImage(product.id)} alt={product.name} loading="lazy" />
                       </Link>
                       <div className="ufr-card__head">
-                        <p className="ufr-card__eyebrow">
-                          {String(idx + 1).padStart(2, "0")} &middot; {step.label}
-                          {pick.note ? ` · ${pick.note}` : ""}
-                        </p>
+                        <p className="ufr-card__eyebrow">{step.label}</p>
                         <h4 className="ufr-item__title">
                           <Link href={`/products/${product.id}`}>{product.name}</Link>
                         </h4>
-                        <p className="ufr-card__hook">{copy.hook}</p>
+                        <div className="ufr-card__why">
+                          <h5>Why we suggest it</h5>
+                          <p>{pick.why}</p>
+                        </div>
                       </div>
                     </div>
 
-                    <div className="ufr-card__why">
-                      <h5>Why it&apos;s right for you</h5>
-                      <p>{pick.why}</p>
-                    </div>
-
-                    <div className="ufr-card__row">
-                      <span className="ufr-card__when">{whenText}</span>
+                    {isRemoved ? (
                       <button
                         type="button"
-                        className="ufr-card__link"
-                        aria-expanded={isOpen}
-                        onClick={() => toggleDetails(product.id)}
+                        className="ufr-addback"
+                        onClick={() =>
+                          setRemoved((prev) => {
+                            const next = new Set(prev);
+                            next.delete(product.id);
+                            return next;
+                          })
+                        }
                       >
-                        Product details
+                        + Add back
                       </button>
-                    </div>
-
-                    {isOpen && (
-                      <div className="ufr-card__details">
-                        <h6>Key ingredients</h6>
-                        <p>{copy.heroIngredients.map((i) => `${i.name} (${i.text})`).join(" · ")}</p>
-                        <h6>How to use</h6>
-                        <p>{copy.howToUse.join(" ")}</p>
-                      </div>
-                    )}
-
-                    <hr className="ufr-card__rule" />
-                    <div style={{ display: "flex", gap: "1.2rem", flexWrap: "wrap", fontSize: "1.3rem", marginBottom: "0.8rem" }}>
-                      <a href={product.amazon.url} target="_blank" rel="noopener noreferrer" className="link underlined-link">
-                        Amazon{product.amazon.price ? ` (${priceRs(product.amazon.price)})` : ""}
-                      </a>
-                      {product.blinkit && (
-                        <a href={product.blinkit.url} target="_blank" rel="noopener noreferrer" className="link underlined-link">
-                          Blinkit{!product.blinkit.inStock ? " (check stock)" : ` (${priceRs(product.blinkit.price ?? product.maxPrice)})`}
-                        </a>
-                      )}
-                    </div>
-
-                    <div className="ufr-card__buy">
-                      <span className="ufr-card__prices">
-                        <b>Up to {priceRs(product.maxPrice * q)}</b>
-                      </span>
-                      {isRemoved ? (
-                        <button
-                          type="button"
-                          className="ufr-addback"
-                          onClick={() =>
-                            setRemoved((prev) => {
-                              const next = new Set(prev);
-                              next.delete(product.id);
-                              return next;
-                            })
-                          }
-                        >
-                          + Add back
-                        </button>
-                      ) : (
-                        <div className="ufr-qty" role="group" aria-label={`Quantity for ${product.name}`}>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (q <= 1) setRemoved((prev) => new Set(prev).add(product.id));
-                              else setQty((prev) => ({ ...prev, [product.id]: q - 1 }));
-                            }}
-                            aria-label={q <= 1 ? `Remove ${product.name}` : "Decrease quantity"}
-                          >
-                            {q <= 1 ? "×" : "−"}
-                          </button>
-                          <span>{q}</span>
-                          <button
-                            type="button"
-                            onClick={() => setQty((prev) => ({ ...prev, [product.id]: Math.min(10, q + 1) }))}
-                            aria-label="Increase quantity"
-                          >
-                            +
-                          </button>
+                    ) : (
+                      <>
+                        <div className="uy-stores">
+                          <a href={product.amazon.url} target="_blank" rel="noopener noreferrer" className="uy-store uy-store--amazon">
+                            <b>Buy on Amazon</b>
+                            <span>{product.amazon.price ? priceRs(product.amazon.price) : "See price"}</span>
+                          </a>
+                          {product.blinkit ? (
+                            <a href={product.blinkit.url} target="_blank" rel="noopener noreferrer" className="uy-store uy-store--blinkit">
+                              <b>Buy on Blinkit</b>
+                              <span>{product.blinkit.inStock ? priceRs(product.blinkit.price ?? product.maxPrice) : "Check stock"}</span>
+                            </a>
+                          ) : (
+                            <span className="uy-store uy-store--none">Not on Blinkit</span>
+                          )}
                         </div>
-                      )}
-                    </div>
+                        <div className="ufr-card__row">
+                          <span className="ufr-card__when">Quantity</span>
+                          <div className="ufr-qty" role="group" aria-label={`Quantity for ${product.name}`}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (q <= 1) setRemoved((prev) => new Set(prev).add(product.id));
+                                else setQty((prev) => ({ ...prev, [product.id]: q - 1 }));
+                              }}
+                              aria-label={q <= 1 ? `Remove ${product.name}` : "Decrease quantity"}
+                            >
+                              {q <= 1 ? "×" : "−"}
+                            </button>
+                            <span>{q}</span>
+                            <button
+                              type="button"
+                              onClick={() => setQty((prev) => ({ ...prev, [product.id]: Math.min(10, q + 1) }))}
+                              aria-label="Increase quantity"
+                            >
+                              +
+                            </button>
+                          </div>
+                        </div>
+                      </>
+                    )}
                   </article>
                 );
               })}
             </div>
 
-            {visiblePicks.length > 0 && (
+            {keptAll.length > 0 && (
               <div className="ufr-bar-buy">
                 <div className="ufr-bar-buy__sum">
                   <span className="ufr-bar-buy__count">
-                    {keptVisible.length} {keptVisible.length === 1 ? "product" : "products"}
+                    {keptAll.length} {keptAll.length === 1 ? "product" : "products"}
                   </span>
                   <span className="ufr-bar-buy__total">
-                    <b>Up to {priceRs(visibleSum)}</b>
+                    <b>Up to {priceRs(total)}</b>
                   </span>
                 </div>
-                <button
-                  type="button"
-                  className="ufr-bar-buy__cta"
-                  disabled={!keptVisible.length}
-                  onClick={() => addRoutineToCart(keptVisible)}
-                >
-                  Add {time === "am" ? "morning" : "night"} routine
-                </button>
+                {amzAll.items.length > 0 && (
+                  <a href={amzAll.url} target="_blank" rel="noopener noreferrer" className="uy-store uy-store--amazon">
+                    <b>
+                      Add {amzAll.left.length ? `${amzAll.items.length} of ${keptAll.length}` : `all ${keptAll.length}`} to Amazon cart
+                    </b>
+                  </a>
+                )}
               </div>
             )}
+            {amzAll.items.length > 0 && amzAll.left.length > 0 && (
+              <p className="ufr-routine__sub">
+                Not included in the Amazon cart button: {amzAll.left.map((p) => p.name).join(", ")}. Use its own Buy button above.
+              </p>
+            )}
+            {keptAll.length > 0 && (
+              <button type="button" className="ufs-btn ufs-btn--outline" style={{ marginTop: "1.2rem" }} onClick={() => addRoutineToCart(keptAll)}>
+                Save all {keptAll.length} to my bag
+              </button>
+            )}
+          </section>
 
-            {amzAll.items.length > 0 && (
-              <div style={{ marginTop: "1.6rem", display: "flex", gap: "1rem", flexWrap: "wrap", alignItems: "center" }}>
-                <a
-                  href={amzAll.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="ufs-btn ufs-btn--primary"
-                >
-                  Add full routine ({amzAll.items.length}) to Amazon cart
-                </a>
-                <button
-                  type="button"
-                  className="ufs-btn ufs-btn--outline"
-                  onClick={() => addRoutineToCart(keptAll)}
-                  disabled={!keptAll.length}
-                >
-                  Add all {keptAll.length} to bag
-                </button>
-              </div>
-            )}
+          <section className="ufr-routine" aria-labelledby="ufr-how-title">
+            <h3 className="ufr-h2" id="ufr-how-title">
+              Your routine
+            </h3>
+            <p className="ufr-routine__sub">Use them in this order, top to bottom.</p>
+            <div className="uy-day">
+              {(["AM", "PM"] as const).map((when) => (
+                <div key={when} className={`uy-day__col is-${when.toLowerCase()}`}>
+                  <h4>{when === "AM" ? "Morning" : "Night"}</h4>
+                  <ol>
+                    {routineFor(when).map((item, i) => (
+                      <li key={item.key}>
+                        <p className="uy-day__step">
+                          {i + 1}. {item.label}
+                        </p>
+                        {item.img && <img src={item.img} alt="" loading="lazy" />}
+                        <p className="uy-day__name">{item.name}</p>
+                        <p className="uy-day__how">{item.how}</p>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              ))}
+            </div>
 
-            {tips.length > 0 && (
-              <div style={{ marginTop: "2.4rem", padding: "1.6rem", borderRadius: "1.4rem", background: "#f4f1f8" }}>
-                <h4 style={{ margin: "0 0 0.8rem", fontSize: "1.5rem" }}>How to use your routine</h4>
-                <ul style={{ margin: 0, paddingLeft: "1.8rem", fontSize: "1.4rem", lineHeight: 1.6 }}>
-                  {tips.map((t) => (
-                    <li key={t}>{t}</li>
-                  ))}
-                  <li>Scan again after 28 days to track progress.</li>
-                </ul>
-              </div>
-            )}
+            <div className="uy-tips">
+              <h4>Good to know</h4>
+              <ul>
+                {tips.map((t) => (
+                  <li key={t}>{t}</li>
+                ))}
+                <li>Scan again after 28 days to track progress.</li>
+              </ul>
+            </div>
           </section>
 
           {activeSim && (

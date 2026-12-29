@@ -306,19 +306,40 @@ export const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
  * Amazon link that puts several products in the shopper's cart after they sign in.
  * Listings without a price have no main seller, so Amazon can't add them this way.
  */
-export function amazonCart(products: readonly Product[]) {
+export function amazonCart(products: readonly Product[], qty: Record<string, number> = {}) {
   const items = products.filter((p) => p.amazon.inStock && p.amazon.price !== null);
   const query = items
-    .map((p, i) => `ASIN.${i + 1}=${p.amazon.url.split("/dp/")[1]}&Quantity.${i + 1}=1`)
+    .map((p, i) => `ASIN.${i + 1}=${p.amazon.url.split("/dp/")[1]}&Quantity.${i + 1}=${qty[p.id] || 1}`)
     .join("&");
   return {
     url: `https://www.amazon.in/gp/aws/cart/add.html?${query}`,
     items,
     left: products.filter((p) => !items.includes(p)),
-    total: items.reduce((sum, p) => sum + (p.amazon.price ?? 0), 0),
+    total: items.reduce((sum, p) => sum + (p.amazon.price ?? 0) * (qty[p.id] || 1), 0),
   };
 }
 
 export const DERMAT_WHATSAPP =
   "https://wa.me/918369901707?text=" +
   encodeURIComponent("Hi, I want to book a ₹299 call with a dermatologist about my skin scan.");
+
+/** One line for the routine table. When to use it is shown separately. */
+export const HOW_TO: Record<ProductId, string> = {
+  simple: "Massage onto wet skin, then rinse.",
+  cerave: "Massage onto damp skin, then rinse.",
+  salicylic: "2 to 3 drops on dry skin. Every other night for the first 2 weeks.",
+  tyrodin: "Thin layer on dry skin. Every other night for the first 2 weeks.",
+  arbutin: "2 to 3 drops on dry skin. Every other night for the first 2 weeks.",
+  tranexamic: "2 to 3 drops on dry skin. Every other night for the first 2 weeks.",
+  retinol: "Pea-sized amount on dry skin. Start with 2 nights a week.",
+  peptides: "2 to 3 drops, pressed into the skin.",
+  niacinamide: "2 to 3 drops, spread over the face.",
+  "vitamin-c": "2 to 3 drops on dry skin.",
+  hyaluronic: "2 to 3 drops on slightly damp skin.",
+  hydraveil: "Thin layer over face and neck.",
+  cetaphil: "Smooth over face and neck.",
+  deconstruct: "Two finger-lengths for face and neck.",
+  spf60: "Two finger-lengths for face and neck.",
+  "barrier-plus": "Tap a small amount under each eye.",
+  "eye-cream": "Tap a tiny amount under each eye. Keep it out of your eyes.",
+};
