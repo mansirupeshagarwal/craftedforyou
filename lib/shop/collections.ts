@@ -281,6 +281,26 @@ export const PRODUCT_COPY: Record<ProductId, ProductCopy> = {
   },
 };
 
+export const CARD_WHY: Record<ProductId, string> = {
+  simple: "For oily, combination or normal skin. Washes off excess oil without stripping.",
+  cerave: "For dry or sensitive skin. Non-foaming wash that protects your skin barrier.",
+  salicylic: "For active breakouts and clogged pores. Clears pimples first before targeting marks.",
+  tyrodin: "For stubborn dark spots and post-acne marks on non-sensitive skin.",
+  arbutin: "For dark spots and post-acne marks on sensitive skin. Fades pigment gently.",
+  tranexamic: "For stubborn dark spots and uneven tone on non-sensitive skin.",
+  retinol: "For fine lines if you are 25 or older. Low-strength night cream to smooth creases.",
+  peptides: "For fine lines if you are under 25. Gentle peptide serum instead of retinol.",
+  niacinamide: "For oily skin and visible pores, or keeping post-acne marks from returning.",
+  "vitamin-c": "For dull skin and mildly uneven tone. Morning brightness boost.",
+  hyaluronic: "For dehydrated skin. Holds water in the skin before moisturiser.",
+  hydraveil: "For oily, combination or normal skin. Light gel that hydrates without heaviness.",
+  cetaphil: "For dry skin. Rich cream that locks in moisture, mainly at night.",
+  deconstruct: "For oily or combination skin. Lightweight SPF 50 gel without grease.",
+  spf60: "For dry, normal or sensitive skin. Daily broad-spectrum SPF 60 protection.",
+  "barrier-plus": "For puffy or dry under-eyes. Soothes delicate skin in the morning.",
+  "eye-cream": "For dark circles or eye lines if you are 25+. Retinal cream for night use.",
+};
+
 export function priceRs(n: number) {
   return `Rs. ${n.toLocaleString("en-IN")}.00`;
 }

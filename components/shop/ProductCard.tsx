@@ -2,12 +2,9 @@
 
 import Link from "next/link";
 import { productImage, type Product, type ProductId } from "@/lib/market/catalog";
-import { priceRs } from "@/lib/shop/collections";
-import { useCart } from "./CartContext";
+import { CARD_WHY, priceRs } from "@/lib/shop/collections";
 
 export default function ProductCard({ product }: { product: Product & { id: ProductId } }) {
-  const { addItem } = useCart();
-
   return (
     <div className="card-wrapper product-card-wrapper underline-links-hover">
       <div className="card card--standard card--media" style={{ "--ratio-percent": "100%" } as React.CSSProperties}>
@@ -54,14 +51,21 @@ export default function ProductCard({ product }: { product: Product & { id: Prod
             </div>
           </div>
 
-          <div className="quick-add no-js-hidden">
-            <button
-              type="button"
-              className="quick-add__submit button button--full-width button--secondary"
-              onClick={() => addItem(product.id, 1)}
-            >
-              <span>Add to cart</span>
-            </button>
+          <div
+            style={{
+              marginTop: "1rem",
+              padding: "1rem 1.2rem",
+              borderRadius: "1.2rem",
+              background: "#f4f1f8",
+              fontSize: "1.25rem",
+              lineHeight: 1.45,
+              color: "#2b2940",
+            }}
+          >
+            <strong style={{ display: "block", fontSize: "1.1rem", letterSpacing: "0.06em", textTransform: "uppercase", color: "#4e54a6", marginBottom: "0.3rem" }}>
+              Who needs it
+            </strong>
+            <span>{CARD_WHY[product.id]}</span>
           </div>
         </div>
       </div>

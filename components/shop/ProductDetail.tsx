@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { productImage, type Product, type ProductId } from "@/lib/market/catalog";
 import { priceRs, type ProductCopy } from "@/lib/shop/collections";
@@ -92,6 +93,27 @@ export default function ProductDetail({
                       +
                     </button>
                   </div>
+                </div>
+
+                <div
+                  style={{
+                    marginTop: "1.8rem",
+                    padding: "1.6rem",
+                    borderRadius: "1.6rem",
+                    background: "linear-gradient(135deg, #f3f0fa, #e7f4f0)",
+                    border: "1px solid #e2dff2",
+                  }}
+                >
+                  <p style={{ margin: "0 0 1rem", fontSize: "1.4rem", lineHeight: 1.5, color: "#17172b" }}>
+                    <strong>Not sure if you need this?</strong> Take a 1-minute face scan and we&apos;ll tell you if it fits your skin.
+                  </p>
+                  <Link
+                    href="/pages/ai_demo"
+                    className="button button--full-width button--primary"
+                    style={{ textDecoration: "none" }}
+                  >
+                    Scan my face to see if I need it
+                  </Link>
                 </div>
 
                 <div className="product-form" style={{ marginTop: "1.6rem" }}>
