@@ -1,10 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
 import { productImage, type Product, type ProductId } from "@/lib/market/catalog";
 import { priceRs, type ProductCopy } from "@/lib/shop/collections";
-import { useCart } from "./CartContext";
 
 export default function ProductDetail({
   product,
@@ -13,8 +11,6 @@ export default function ProductDetail({
   product: Product & { id: ProductId };
   copy: ProductCopy;
 }) {
-  const { addItem } = useCart();
-  const [qty, setQty] = useState(1);
 
   return (
     <section className="shopify-section section">
@@ -56,45 +52,6 @@ export default function ProductDetail({
                 </div>
                 <div className="product__tax caption rte">Third-party product · fulfilled by Amazon or Blinkit.</div>
 
-                <fieldset className="js product-form__input product-form__input--pill" style={{ marginTop: "1.6rem" }}>
-                  <legend className="form__label">Size</legend>
-                  <input type="radio" id="size-0" name="size" value={product.size} checked readOnly />
-                  <label htmlFor="size-0">{product.size}</label>
-                </fieldset>
-
-                <div className="product-form__input product-form__quantity" style={{ marginTop: "1.2rem" }}>
-                  <label className="quantity__label form__label" htmlFor="pdp-qty">
-                    Quantity
-                  </label>
-                  <div className="x-quantity-input quantity">
-                    <button
-                      className="quantity__button"
-                      type="button"
-                      aria-label="Decrease quantity"
-                      onClick={() => setQty((q) => Math.max(1, q - 1))}
-                    >
-                      −
-                    </button>
-                    <input
-                      id="pdp-qty"
-                      className="quantity__input"
-                      type="number"
-                      min={1}
-                      max={10}
-                      value={qty}
-                      readOnly
-                    />
-                    <button
-                      className="quantity__button"
-                      type="button"
-                      aria-label="Increase quantity"
-                      onClick={() => setQty((q) => Math.min(10, q + 1))}
-                    >
-                      +
-                    </button>
-                  </div>
-                </div>
-
                 <div
                   style={{
                     marginTop: "1.8rem",
@@ -116,20 +73,20 @@ export default function ProductDetail({
                   </Link>
                 </div>
 
+
+                <fieldset className="js product-form__input product-form__input--pill" style={{ marginTop: "1.6rem" }}>
+                  <legend className="form__label">Size</legend>
+                  <input type="radio" id="size-0" name="size" value={product.size} checked readOnly />
+                  <label htmlFor="size-0">{product.size}</label>
+                </fieldset>
+
                 <div className="product-form" style={{ marginTop: "1.6rem" }}>
                   <div className="product-form__buttons">
-                    <button
-                      type="button"
-                      className="product-form__submit button button--full-width button--primary"
-                      onClick={() => addItem(product.id, qty)}
-                    >
-                      <span>Add to cart</span>
-                    </button>
                     <a
                       href={product.amazon.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="uy-buynow button button--secondary"
+                      className="uy-buynow button button--full-width button--secondary"
                     >
                       Buy on Amazon
                     </a>
