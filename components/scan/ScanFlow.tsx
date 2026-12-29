@@ -141,6 +141,19 @@ export default function ScanFlow() {
   const [simulation, setSimulation] = useState<Simulation | null>(null);
   const [finalAnswers, setFinalAnswers] = useState<Answers | null>(null);
 
+  // Remember the finished scan on this device so product pages can show matches.
+  useEffect(() => {
+    if (!finalAnswers) return;
+    try {
+      localStorage.setItem(
+        "uy-scan-v1",
+        JSON.stringify({ answers: finalAnswers, own, skipped: skipScan, savedAt: new Date().toISOString() }),
+      );
+    } catch {}
+    // own/skipScan are captured as they were when the scan finished.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [finalAnswers]);
+
   // Loading animation
   const [loadPct, setLoadPct] = useState(0);
   const [factIdx, setFactIdx] = useState(0);

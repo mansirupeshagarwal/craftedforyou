@@ -8,15 +8,9 @@ import { amazonCart, DERMAT_WHATSAPP, getProduct, HOW_TO, productImage, STEPS, t
 import { buildPlan, type Answers, type Pick } from "@/lib/market/engine";
 import { priceRs } from "@/lib/shop/collections";
 import { useCart } from "@/components/shop/CartContext";
-import type { OwnKey, OwnRoutine } from "./ScanFlow";
+import type { OwnRoutine } from "./ScanFlow";
+import { OWN_STEP, keptOwnPhrase, keepsOwnAt, personalisePicks } from "@/lib/market/personal";
 
-/** Steps where the shopper's own product can stay. Serums can't: the rules pick those by concern. */
-const OWN_STEP: Partial<Record<Pick["step"], { key: OwnKey; phrase: string }>> = {
-  cleanse: { key: "wash", phrase: "your face wash" },
-  moisturise: { key: "moist", phrase: "your moisturiser" },
-  sunscreen: { key: "spf", phrase: "your sunscreen" },
-  eyes: { key: "eye", phrase: "your under-eye product" },
-};
 
 const R_COPY: Record<string, [string, string]> = {
   uniformness: ["Some patches are darker than the rest.", "Evens out colour. Takes 8 to 12 weeks."],
@@ -96,36 +90,10 @@ export default function ScanReport({
 }) {
   const { addMany } = useCart();
   const plan = buildPlan(answers);
-  const keepsOwn = (step: Pick["step"], when: "AM" | "PM") => {
-    const mine = OWN_STEP[step] && own[OWN_STEP[step].key];
-    return !!mine && (mine.rating === "ok" || mine.rating === "good") && mine.times.includes(when);
-  };
-  // Their own product wins. If it works for them, we drop ours for that step entirely:
-  // we never sell a different product just for the other time of day. If it is not working,
-  // ours replaces it, but only at the times they actually use it.
-  const picks: (Pick & { replacesOwn?: string })[] = plan.picks.flatMap((p) => {
-    const stepOwn = OWN_STEP[p.step];
-    const mine = stepOwn && own[stepOwn.key];
-    if (!mine) return [p];
-    if (mine.rating === "ok" || mine.rating === "good") return [];
-    if (mine.rating === "bad") {
-      const am = p.am && mine.times.includes("AM");
-      const pm = p.pm && mine.times.includes("PM");
-      const when =
-        mine.times.length === 2 ? "morning and night" : mine.times[0] === "AM" ? "the morning" : "the night";
-      return [
-        {
-          ...(am || pm ? { ...p, am, pm } : p),
-          replacesOwn: `You already use ${stepOwn.phrase} in ${when} and said it is not working for you, so we suggest this instead.`,
-        },
-      ];
-    }
-    return [p];
-  });
+  const picks = personalisePicks(plan.picks, own);
   const keptOwnPhrases = STEPS.flatMap((step) => {
-    const stepOwn = OWN_STEP[step.id];
-    const mine = stepOwn && own[stepOwn.key];
-    return mine && stepOwn && (mine.rating === "ok" || mine.rating === "good") ? [stepOwn.phrase] : [];
+    const phrase = keptOwnPhrase(step.id, own);
+    return phrase ? [phrase] : [];
   });
   const tips = own.serum
     ? [
@@ -201,7 +169,7 @@ export default function ScanReport({
   const routineFor = (when: "AM" | "PM") =>
     STEPS.flatMap((step) => {
       const mine = OWN_STEP[step.id];
-      const keepsMine = mine && keepsOwn(step.id, when) && !(step.id === "eyes" && plan.route === "dermatologist");
+      const keepsMine = mine && keepsOwnAt(step.id, when, own) && !(step.id === "eyes" && plan.route === "dermatologist");
       return [
         ...(keepsMine
           ? [{ key: `own-${step.id}`, label: step.label, name: mine.phrase.replace("your", "Your own"), how: "Keep using it as you do now.", img: null }]

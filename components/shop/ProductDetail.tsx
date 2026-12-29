@@ -1,8 +1,64 @@
 "use client";
 
 import Link from "next/link";
-import { productImage, type Product, type ProductId } from "@/lib/market/catalog";
+import { useEffect, useState } from "react";
+import { getProduct, productImage, type Product, type ProductId } from "@/lib/market/catalog";
+import { buildPlan, type Answers } from "@/lib/market/engine";
+import { keptOwnPhrase, personalisePicks, type PersonalPick } from "@/lib/market/personal";
+import type { OwnRoutine } from "@/components/scan/ScanFlow";
 import { priceRs, type ProductCopy } from "@/lib/shop/collections";
+import { useCart } from "./CartContext";
+
+type StoredScan = { answers: Answers; own: OwnRoutine; skipped: boolean; savedAt: string };
+
+const SCAN_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000;
+
+function loadStoredScan(): StoredScan | null {
+  try {
+    const raw = localStorage.getItem("uy-scan-v1");
+    if (!raw) return null;
+    const data = JSON.parse(raw) as StoredScan;
+    if (!data.answers || !data.savedAt) return null;
+    if (Date.now() - new Date(data.savedAt).getTime() > SCAN_MAX_AGE_MS) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+function notRecommendedReason(
+  product: Product & { id: ProductId },
+  answers: Answers,
+  own: OwnRoutine,
+  plan: ReturnType<typeof buildPlan>,
+  picks: PersonalPick[],
+) {
+  const kept = keptOwnPhrase(product.step, own);
+  if (kept) {
+    return `Your scan keeps ${kept} for this step — it is already working for you, so this one is not needed right now.`;
+  }
+  const sameStep = picks.find((p) => p.step === product.step);
+  if (sameStep) {
+    const other = getProduct(sameStep.product);
+    return `${other?.name ?? "Another product"} is your match for this step. ${sameStep.why}`;
+  }
+  if (plan.route === "dermatologist") {
+    return `Your scan flagged a dermatologist check first (${plan.reasons.join("; ")}). Treatment products wait until that call.`;
+  }
+  if (product.id === "eye-cream" && answers.darkCircles && answers.age < 25) {
+    return "The dark circles cream contains retinal, so it is only suggested from age 25.";
+  }
+  if (product.step === "hydrate") {
+    return `Your hydration score was ${answers.scores.hydration} out of 100, so your plan has no hydrating serum right now.`;
+  }
+  if (product.step === "treat") {
+    return "Your scan found no main concern that needs this treatment serum right now.";
+  }
+  if (product.step === "eyes") {
+    return "Your scan did not flag puffy eyes or dark circles that need this right now.";
+  }
+  return "Your scan matched a different product for this step.";
+}
 
 export default function ProductDetail({
   product,
@@ -11,6 +67,20 @@ export default function ProductDetail({
   product: Product & { id: ProductId };
   copy: ProductCopy;
 }) {
+  const { addItem } = useCart();
+  const [qty, setQty] = useState(1);
+  const [scan, setScan] = useState<StoredScan | null>(null);
+
+  useEffect(() => {
+    setScan(loadStoredScan());
+  }, []);
+
+  const plan = scan ? buildPlan(scan.answers) : null;
+  const picks = scan && plan ? personalisePicks(plan.picks, scan.own) : [];
+  const match = scan ? picks.find((p) => p.product === product.id) : undefined;
+  const scanDate = scan
+    ? new Date(scan.savedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
+    : "";
 
   return (
     <section className="shopify-section section">
@@ -52,6 +122,57 @@ export default function ProductDetail({
                 </div>
                 <div className="product__tax caption rte">Third-party product · fulfilled by Amazon or Blinkit.</div>
 
+{scan && plan ? (
+                  match ? (
+                    <div
+                      style={{
+                        marginTop: "1.8rem",
+                        padding: "1.6rem",
+                        borderRadius: "1.6rem",
+                        background: "#e9f6ef",
+                        border: "1px solid #bfe3cf",
+                        fontSize: "1.4rem",
+                        lineHeight: 1.55,
+                        color: "#14532d",
+                      }}
+                    >
+                      <p style={{ margin: "0 0 0.8rem" }}>
+                        <strong>&#10003; Recommended for you.</strong> Matched by your scan on {scanDate}.
+                      </p>
+                      <p style={{ margin: 0 }}>
+                        {match.replacesOwn ? `${match.replacesOwn} ` : ""}
+                        {match.why}
+                      </p>
+                    </div>
+                  ) : (
+                    <div
+                      style={{
+                        marginTop: "1.8rem",
+                        padding: "1.6rem",
+                        borderRadius: "1.6rem",
+                        background: "#fdf0f2",
+                        border: "1px solid #f3c6cf",
+                        fontSize: "1.4rem",
+                        lineHeight: 1.55,
+                        color: "#6d1220",
+                      }}
+                    >
+                      <p style={{ margin: "0 0 0.8rem" }}>
+                        <strong>Not recommended for your skin right now.</strong>
+                      </p>
+                      <p style={{ margin: "0 0 1.2rem" }}>
+                        {notRecommendedReason(product, scan.answers, scan.own, plan, picks)}
+                      </p>
+                      <Link
+                        href="/pages/ai_demo"
+                        className="button button--full-width button--secondary"
+                        style={{ textDecoration: "none" }}
+                      >
+                        Retake scan to recheck
+                      </Link>
+                    </div>
+                  )
+                ) : (
                 <div
                   style={{
                     marginTop: "1.8rem",
@@ -74,14 +195,52 @@ export default function ProductDetail({
                 </div>
 
 
+                )}
+
                 <fieldset className="js product-form__input product-form__input--pill" style={{ marginTop: "1.6rem" }}>
                   <legend className="form__label">Size</legend>
                   <input type="radio" id="size-0" name="size" value={product.size} checked readOnly />
                   <label htmlFor="size-0">{product.size}</label>
                 </fieldset>
 
+{match && (
+                  <div className="product-form__input product-form__quantity" style={{ marginTop: "1.6rem" }}>
+                    <label className="quantity__label form__label" htmlFor="pdp-qty">
+                      Quantity
+                    </label>
+                    <div className="x-quantity-input quantity">
+                      <button
+                        className="quantity__button"
+                        type="button"
+                        aria-label="Decrease quantity"
+                        onClick={() => setQty((q) => Math.max(1, q - 1))}
+                      >
+                        −
+                      </button>
+                      <input id="pdp-qty" className="quantity__input" type="number" min={1} max={10} value={qty} readOnly />
+                      <button
+                        className="quantity__button"
+                        type="button"
+                        aria-label="Increase quantity"
+                        onClick={() => setQty((q) => Math.min(10, q + 1))}
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 <div className="product-form" style={{ marginTop: "1.6rem" }}>
                   <div className="product-form__buttons">
+                    {match && (
+                      <button
+                        type="button"
+                        className="product-form__submit button button--full-width button--primary"
+                        onClick={() => addItem(product.id, qty)}
+                      >
+                        <span>Add to cart</span>
+                      </button>
+                    )}
                     <a
                       href={product.amazon.url}
                       target="_blank"
