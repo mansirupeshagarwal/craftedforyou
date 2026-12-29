@@ -4,3 +4,8 @@
 /* Keep report cards inside the screen on phones. */
 .ufr__main,.ufr-list{grid-template-columns:minmax(0,1fr)}
 .ufr-foot a,.ufr-foot button,.ufr__main .button{white-space:normal}
+@media screen and (max-width: 749px) {
+  .ufr .ufr-bar-buy__sum { flex: none; }
+  .ufr .ufr-bar-buy__total b { font-size: 17px; }
+  .ufr .ufr-bar-buy__cta { flex: 0 1 auto; min-width: 0; padding-left: 16px; padding-right: 16px; white-space: normal; }
+}
