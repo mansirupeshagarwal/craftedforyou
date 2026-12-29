@@ -9,6 +9,7 @@ const NAV_ITEMS = [
   { label: "SHOP ALL", href: "/collections/all-products" },
   { label: "SHOP BY CONCERN", href: "/collections/acne-blemishes" },
   { label: "SKINCARE FUNDAMENTALS", href: "/collections/cleansing" },
+  { label: "ARTICLES", href: "/articles" },
   { label: "CONTACT US", href: "/pages/contact" },
 ];
 
