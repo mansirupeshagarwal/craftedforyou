@@ -100,10 +100,33 @@ export default function ScanReport({
     const mine = OWN_STEP[step] && own[OWN_STEP[step].key];
     return !!mine && (mine.rating === "ok" || mine.rating === "good") && mine.times.includes(when);
   };
-  // A product that already works for the shopper replaces ours at the times they use it.
-  const picks = plan.picks
-    .map((p) => ({ ...p, am: p.am && !keepsOwn(p.step, "AM"), pm: p.pm && !keepsOwn(p.step, "PM") }))
-    .filter((p) => p.am || p.pm);
+  // Their own product wins. If it works for them, we drop ours for that step entirely:
+  // we never sell a different product just for the other time of day. If it is not working,
+  // ours replaces it, but only at the times they actually use it.
+  const picks: (Pick & { replacesOwn?: string })[] = plan.picks.flatMap((p) => {
+    const stepOwn = OWN_STEP[p.step];
+    const mine = stepOwn && own[stepOwn.key];
+    if (!mine) return [p];
+    if (mine.rating === "ok" || mine.rating === "good") return [];
+    if (mine.rating === "bad") {
+      const am = p.am && mine.times.includes("AM");
+      const pm = p.pm && mine.times.includes("PM");
+      const when =
+        mine.times.length === 2 ? "morning and night" : mine.times[0] === "AM" ? "the morning" : "the night";
+      return [
+        {
+          ...(am || pm ? { ...p, am, pm } : p),
+          replacesOwn: `You already use ${stepOwn.phrase} in ${when} and said it is not working for you, so we suggest this instead.`,
+        },
+      ];
+    }
+    return [p];
+  });
+  const keptOwnPhrases = STEPS.flatMap((step) => {
+    const stepOwn = OWN_STEP[step.id];
+    const mine = stepOwn && own[stepOwn.key];
+    return mine && stepOwn && (mine.rating === "ok" || mine.rating === "good") ? [stepOwn.phrase] : [];
+  });
   const tips = own.serum
     ? [
         plan.route === "dermatologist"
@@ -371,8 +394,20 @@ export default function ScanReport({
               Your products
             </h3>
             <p className="ufr-routine__sub">
-              {picks.length} {picks.length === 1 ? "product" : "products"} matched to your skin. Remove anything you don&apos;t need.
+              {picks.length
+                ? `${picks.length} ${picks.length === 1 ? "product" : "products"} matched to your skin. Remove anything you don't need.`
+                : "Nothing new to buy."}
             </p>
+
+            {picks.length === 0 && keptOwnPhrases.length > 0 && (
+              <div className="uy-tips">
+                <h4>Keep using what you have</h4>
+                <p>
+                  You told us {keptOwnPhrases.join(", ")} work{keptOwnPhrases.length === 1 ? "s" : ""} for you, so we are not
+                  suggesting replacements. They are in your routine below.
+                </p>
+              </div>
+            )}
 
             <div className="ufr-list">
               {picks.map((pick) => {
@@ -397,7 +432,7 @@ export default function ScanReport({
                         </h4>
                         <div className="ufr-card__why">
                           <h5>Why we suggest it</h5>
-                          <p>{pick.why}</p>
+                          <p>{pick.replacesOwn ? `${pick.replacesOwn} ` : ""}{pick.why}</p>
                         </div>
                       </div>
                     </div>

@@ -197,7 +197,7 @@ export function buildPlan(a: Answers): Plan {
   const picks: Pick[] = [
     dry || a.sensitive
       ? { step: "cleanse", product: "cerave", why: `Your skin is ${a.sensitive ? "sensitive" : "dry"}, so you need a gentle cleanser that doesn't foam.`, ...both }
-      : { step: "cleanse", product: "simple", why: `Your skin is ${a.skinType}. This washes off oil and dirt and is mild enough for twice a day.`, ...both },
+      : { step: "cleanse", product: "simple", why: `Your skin is ${a.skinType}. This washes off oil and dirt and is mild enough for daily use.`, ...both },
     ...treatment.picks,
   ];
 
